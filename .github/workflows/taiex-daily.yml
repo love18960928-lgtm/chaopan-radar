@@ -92,7 +92,8 @@ jobs:
                       if (len(expanded)>=src.MIN_HISTORY and full.get('missingMonths')==[] and
                           minimum in expanded and max(expanded)>=max(rows) and
                           all(d in expanded for d in rows if d>=min(expanded))):
-                          return full
+                          expanded=src.preserve_verified_overlap(rows,expanded)
+                          return dict(full,bars=[expanded[d] for d in sorted(expanded)])
                       print('::warning::Historical index backfill incomplete; preserve verified history')
                   except (ValueError,TypeError,KeyError,RuntimeError) as exc:
                       print('::warning::Historical index backfill unavailable: '+str(exc)[:120])
@@ -101,14 +102,14 @@ jobs:
                   full=src.produce(today=today,fetcher=fetcher); rows=validated(full); old=full
               else:
                   for month in src.months_back(today,2):
-                      part=src.parse_ohlc(fetcher(month,'TAIEX/MI_5MINS_HIST'))
+                      part=src.parse_month_ohlc(fetcher(month,'TAIEX/MI_5MINS_HIST'),month)
                       try: vol=src.parse_volume(fetcher(month,'exchangeReport/FMTQIK'),{d:v[3] for d,v in part.items()})
                       except Exception: vol={}
                       for d,ohlc in part.items():
                           if d>today.isoformat(): continue
                           prior=rows.get(d); v=vol.get(d)
-                          if v is None and prior and prior[1:5]==ohlc: v=prior[5]
-                          rows[d]=[d,*ohlc,v]
+                          new=[d,*ohlc,v]
+                          rows[d]=src.preserve_verified_overlap({d:prior} if prior else {},{d:new})[d]
               if minimum not in rows: raise RuntimeError('Official index has no required stock date '+minimum+'; old data preserved')
               out=dict(old); out.update(bars=[rows[d] for d in sorted(rows)[-src.HISTORY_LIMIT:]],asOf=max(rows),generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'))
               validated(out); return out
