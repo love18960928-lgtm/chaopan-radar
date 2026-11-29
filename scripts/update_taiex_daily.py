@@ -7,6 +7,7 @@ historical months instead of inventing bars or forward-filling days.
 """
 import datetime as dt
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -144,9 +145,42 @@ def produce(today=None,fetcher=monthly):
             'asOf':last, 'generatedAt':dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
             'bars':bars,'months':processed,'missingMonths':failures}
 
+def verified_rows(obj, today):
+    if obj.get('schema') != 'chaopan-taiex-daily-v1' or obj.get('source') not in tuple('TWSE/'+p for p in INDEX_PATHS):
+        raise ValueError('Unverified index schema/source')
+    rows={}; last=''
+    for b in obj['bars']:
+        d,o,h,l,c,v=b
+        if dt.date.fromisoformat(d).isoformat()!=d or d<=last or d>today.isoformat():
+            raise ValueError('Invalid index date sequence')
+        if not all(type(x) in (int,float) and math.isfinite(x) and x>0 for x in (o,h,l,c)) or h<max(o,c) or l>min(o,c):
+            raise ValueError('Invalid index OHLC')
+        if v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v<0):
+            raise ValueError('Invalid index volume')
+        rows[d]=b; last=d
+    if len(rows)<45 or last!=obj['asOf']:
+        raise ValueError('Invalid index history')
+    return rows
+
+def protect_manual_refresh(old, incoming, today):
+    previous=verified_rows(old,today); fresh=verified_rows(incoming,today)
+    if max(fresh)<max(previous):
+        raise ValueError('Older index snapshot; existing history preserved')
+    # A rolling limit may discard old dates, but only after a complete fetch.
+    # Never silently replace a known historical date with a gap.
+    merged=preserve_verified_overlap(previous,fresh)
+    all_days=sorted(set(previous)|set(fresh))[-HISTORY_LIMIT:]
+    if any(d not in fresh for d in all_days):
+        raise ValueError('Incomplete index refresh; existing history preserved')
+    return dict(incoming,bars=[merged[d] for d in all_days])
+
 def main():
-    obj=produce()
+    today=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+    obj=produce(today=today)
     path=Path('data/taiex-daily.json');path.parent.mkdir(exist_ok=True,parents=True)
+    verified_rows(obj,today)
+    if path.exists():
+        obj=protect_manual_refresh(json.loads(path.read_text(encoding='utf-8')),obj,today)
     tmp=path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(obj,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
     os.replace(tmp,path)
