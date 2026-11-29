@@ -28,13 +28,14 @@ on:
     - cron: '37 0 * * 1-6'
 permissions:
   contents: write
+  pages: write
 concurrency:
   group: eod-radar-updater
   cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -148,3 +149,8 @@ jobs:
           else
             echo "No data changes; existing published snapshot retained"
           fi
+      - name: Verify committed EOD files on GitHub Pages
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u scripts/verify_eod_pages_r225.py

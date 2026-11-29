@@ -12,6 +12,7 @@ on:
         default: '0'
 permissions:
   contents: write
+  pages: write
 jobs:
   backfill:
     # Do not publish intermediate radar/universe without rebuilt lookup and contexts.
