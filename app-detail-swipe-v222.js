@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R225-20261128-event-baseline */
+/* CHAOPAN_RADAR_BUILD: R225-20261129-round8 */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6470,8 +6470,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R225-20261128-event-baseline';
- const BUILD_LABEL='r225 · 第五輪量能基準核對';
+ const BUILD_ID='R225-20261129-round8';
+ const BUILD_LABEL='r225 · 第八輪整合與歷史保護';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
