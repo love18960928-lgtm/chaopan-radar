@@ -86,6 +86,24 @@ def parse_ohlc(rows):
         bars[day]=[o,h,l,c]
     return bars
 
+def parse_month_ohlc(rows, month):
+    part = parse_ohlc(rows)
+    prefix = month.strftime('%Y-%m')
+    if not part or any(not d.startswith(prefix) for d in part):
+        raise ValueError('Empty or wrong-month OHLC: '+prefix)
+    return part
+
+def preserve_verified_overlap(previous, incoming):
+    """Do not silently revise verified prices or erase verified volume."""
+    result = dict(incoming)
+    for day in previous.keys() & incoming.keys():
+        old, new = previous[day], incoming[day]
+        if old[1:5] != new[1:5]:
+            raise ValueError('Historical OHLC conflict; manual verification required: '+day)
+        if new[5] is None and old[5] is not None:
+            result[day] = [*new[:5], old[5]]
+    return result
+
 def parse_volume(rows,index_closes):
     volumes={}
     for row in rows:
@@ -101,9 +119,7 @@ def produce(today=None,fetcher=monthly):
     price={};market_vol={};processed=[];failures=[];price_paths=[]
     for month in months_back(today):
         try:
-            part=parse_ohlc(fetcher(month,'TAIEX/MI_5MINS_HIST'))
-            if not part or any(not d.startswith(month.strftime('%Y-%m')) for d in part):
-                raise ValueError('Empty or wrong-month OHLC: '+month.strftime('%Y-%m'))
+            part=parse_month_ohlc(fetcher(month,'TAIEX/MI_5MINS_HIST'),month)
             price_paths.append(getattr(fetcher,'last_index_path','TAIEX/MI_5MINS_HIST'))
             price.update(part);processed.append(month.strftime('%Y-%m'))
         except Exception as exc:
