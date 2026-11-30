@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Enrich data/radar.json with validated same-day TWSE T86 institutional data.
-Never fabricate institutional flows. On failure exit nonzero and preserve the input file.
+Never fabricate institutional flows. An allowed unavailable response clears unverified
+listed candidate claims; other failures remain fatal.
 """
 import argparse
 import datetime as dt
@@ -51,14 +52,16 @@ def mark_unavailable(path, reason):
     for c in obj.get('candidates') or []:
         if c.get('market') != '上市':
             continue
-        inst = c.get('institutional')
-        if isinstance(inst, dict) and str(inst.get('date') or '') != day:
-            c.pop('institutional', None)
+        # A same-day cached candidate is not proof of this T86 verification.
+        # Keep the independent market-intel file untouched; this function only
+        # withdraws claims in radar.json when the source is unavailable.
+        if c.pop('institutional', None) is not None:
             cleared += 1
     obj['institutionalCoverage'] = {
         'date': day, 'status': 'unavailable', 'reason': 'T86_NO_VERIFIED_ROWS',
         'note': '官方同日資料未取得；非法人買賣超為0。不得將前日法人資料當成當日訊號。',
         'removedStaleCandidateRecords': cleared,
+        'removedUnverifiedCandidateRecords': cleared,
         'source': 'TWSE T86 official EOD',
         'markets': {'上市': {'status': '待核對'}, '上櫃': {'status': '未接入，維持待核對'}},
         'matchedToStockCount': 0,
@@ -69,7 +72,7 @@ def mark_unavailable(path, reason):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
-    print(f'::warning::T86_UNAVAILABLE for {day}: {reason}; no fabricated institutional data; stale records removed={cleared}', flush=True)
+    print(f'::warning::T86_UNAVAILABLE for {day}: {reason}; no fabricated institutional data; unverified listed candidate records removed={cleared}', flush=True)
 
 
 def col(fields, name):
@@ -142,6 +145,7 @@ def run(path, fetcher=None):
         if c.get('market') != '上市':
             continue
         counts['listed'] += 1
+        c.pop('institutional', None)  # only a fresh match may certify this row
         if candidate_date(c) != day:
             continue
         counts['dateMatched'] += 1
