@@ -52,9 +52,19 @@ def monthly(month, report):
                     req=Request(url,headers={'User-Agent':'Mozilla/5.0 (compatible; ChaopanRadar-EOD/1.1)', 'Accept':'application/json'})
                     with urlopen(req,timeout=20) as resp:
                         raw=json.load(resp)
+                    if not isinstance(raw,dict):
+                        raise ValueError('TWSE response is not an object')
                     rows=raw.get('data') or []
                     if isinstance(rows,list) and rows and isinstance(rows[0],list):
-                        monthly.last_index_path=path if path in INDEX_PATHS else getattr(monthly,'last_index_path',None)
+                        # Validate the returned month before accepting an endpoint.
+                        # Otherwise a cached or misrouted response blocks all backups.
+                        if path in INDEX_PATHS:
+                            parse_month_ohlc(rows,month)
+                            monthly.last_index_path=path
+                        else:
+                            prefix=month.strftime('%Y-%m')
+                            if any(not isinstance(r,list) or not r or not roc_date(r[0]).startswith(prefix) for r in rows):
+                                raise ValueError('Wrong-month volume report: '+prefix)
                         return rows
                     errors.append(f'{url}: {raw.get("stat") or "missing rows"}')
                     break
@@ -88,11 +98,25 @@ def parse_ohlc(rows):
     return bars
 
 def parse_month_ohlc(rows, month):
-    part = parse_ohlc(rows)
     prefix = month.strftime('%Y-%m')
-    if not part or any(not d.startswith(prefix) for d in part):
+    # A successful monthly response must not silently discard malformed rows.
+    # Otherwise a truncated month can be counted as a complete backfill.
+    if not isinstance(rows, list) or not rows:
         raise ValueError('Empty or wrong-month OHLC: '+prefix)
-    return part
+    seen = set()
+    for row in rows:
+        if not isinstance(row, list) or len(row) < 5:
+            raise ValueError('Incomplete OHLC row: '+prefix)
+        day = roc_date(row[0])
+        if not day.startswith(prefix):
+            raise ValueError('Empty or wrong-month OHLC: '+prefix)
+        if day in seen:
+            raise ValueError('Duplicate monthly OHLC date: '+day)
+        seen.add(day)
+        vals = [num(x) for x in row[1:5]]
+        if any(v is None or v <= 0 for v in vals):
+            raise ValueError('Missing or invalid OHLC: '+day)
+    return parse_ohlc(rows)
 
 def preserve_verified_overlap(previous, incoming):
     """Do not silently revise verified prices or erase verified volume."""
