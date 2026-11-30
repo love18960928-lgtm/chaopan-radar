@@ -99,7 +99,35 @@ jobs:
               print('::warning::Current-date EOD is not confirmed. Check exchange holiday or collection logs; old data is NOT a current-day update.')
           PYDATE
       - name: Verify all strategy and data rules (required)
-        run: time python -m unittest discover -s scripts -p 'test_*.py' -v
+        run: |
+          set -o pipefail
+          status=0
+          python -m unittest discover -s scripts -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/eod-required-tests.log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Required strategy/data test failed; see Actions Summary for traceback. Publication blocked."
+            python - "$RUNNER_TEMP/eod-required-tests.log" <<'PYTESTREPORT'
+          import os, sys
+          from pathlib import Path
+          lines=Path(sys.argv[1]).read_text(encoding='utf-8',errors='replace').splitlines()
+          starts=[i for i,line in enumerate(lines) if line.startswith(('ERROR: ','FAIL: '))]
+          details=[]
+          for i in starts:
+              j=i+1
+              while j<len(lines) and not lines[j].startswith(('======================================================================','----------------------------------------------------------------------','Ran ')):
+                  j+=1
+              # The first dashed line is unittest's separator immediately after the title.
+              if j==i+1 and lines[j].startswith('----------------------------------------------------------------------'):
+                  j+=1
+                  while j<len(lines) and not lines[j].startswith(('======================================================================','----------------------------------------------------------------------','Ran ')):
+                      j+=1
+              details.extend(lines[i:j]+[''])
+          report='\n'.join(details or lines[-100:])
+          print(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('\n### EOD required test failure\n\n```text\n'+report.replace('```','` ` `')+'\n```\n')
+          PYTESTREPORT
+            exit "$status"
+          fi
       - name: Collect verified supplemental official EOD data
         # Optional feed may be missing: do not break existing OHLCV data.
         run: |
