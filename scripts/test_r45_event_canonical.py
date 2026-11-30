@@ -11,8 +11,9 @@ HERE=Path(__file__).resolve().parents[1]
 class CanonicalEventTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        history=json.loads((HERE/'storage/history.json').read_text(encoding='utf-8'))
-        cls.sample=next(x for x in history['stocks'] if x['market']=='上市' and x['code']=='1808')
+        # Freeze the original historical regression sample; daily rolling history
+        # can be revised or trimmed independently of the strategy implementation.
+        cls.sample=json.loads((HERE/'scripts/1808_20261020_canonical_fixture.json').read_text(encoding='utf-8'))
 
     def prefix(self,date):
         return {**self.sample,'bars':[b for b in self.sample['bars'] if b[0]<=date]}
