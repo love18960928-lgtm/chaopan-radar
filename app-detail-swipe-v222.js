@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R225-20261130-round15 */
+/* CHAOPAN_RADAR_BUILD: R225-20261201-eod-read-fix */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4224,7 +4224,7 @@ function setupSixtyToolbar(){
  $('#currentExport').onclick=exportCurrent;$('#currentCodes').onclick=exportCurrentCodes;
 }
 
-function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
+function toast(msg,duration=2600){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove('show'),duration)}
 function loadWatch(){try{state.watch=new Set(JSON.parse(localStorage.getItem('radar-watchlist')||'[]'))}catch(e){state.watch=new Set()}}
 function saveWatch(){localStorage.setItem('radar-watchlist',JSON.stringify([...state.watch]))}
 function setTab(tab){state.tab=tab;state.visible=30;$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));renderList();$('#candidateList').scrollIntoView({behavior:'smooth',block:'nearest'})}
@@ -4249,32 +4249,35 @@ function r224MarketDateOK(d,now=new Date()){
  const taipei=new Date(now.getTime()+8*3600000).toISOString();return d<taipei.slice(0,10)||(d===taipei.slice(0,10)&&taipei.slice(11,16)>='13:30');
 }
 function r224AcceptRadar(radar,priorDate){return Boolean(isValidRadar(radar)&&r224MarketDateOK(radar.asOf)&&(!priorDate||!r224MarketDateOK(priorDate)||radar.asOf>=priorDate));}
-function r224CacheablePair(radar,universe,prior=null){
- const d=radar?.asOf;if(!r224AcceptRadar(radar)||!isValidUniverse(universe,d)||!r224CoherentMarket(radar,d)||!r224CoherentMarket(universe,d))return false;
+function r225PairIssue(radar,universe,prior=null){
+ const d=radar?.asOf;if(!r224AcceptRadar(radar))return '雷達日期或格式錯誤';
+ if(!isValidUniverse(universe,d))return '全市場日期或資料量不符（雷達 '+d+'／全市場 '+(universe?.asOf||'無')+'）';
+ if(!r224CoherentMarket(radar,d)||!r224CoherentMarket(universe,d))return '上市櫃日期未同步';
  // R225: mirror the server release gate on market coverage and canonical fields.
- if(radar.mode!=='live'||universe.coverage!==universe.rows.length||radar.universeCount!==universe.rows.length||radar.candidateCount!==radar.candidates.length)return false;
+ if(radar.mode!=='live'||universe.coverage!==universe.rows.length||radar.universeCount!==universe.rows.length||radar.candidateCount!==radar.candidates.length)return '宣告筆數與實際筆數不符';
  const rows=new Map(),counts={'上市':0,'上櫃':0},floor={'上市':700,'上櫃':450};
  const identity=r=>r&&['上市','上櫃'].includes(r.market)&&typeof r.code==='string'&&/^\d/.test(r.code)?r.market+'-'+r.code:null;
  for(const row of universe.rows){
   const k=identity(row),b=Array.isArray(row?.bars)?row.bars.at(-1):null;
-  if(!k||row.date!==d||rows.has(k)||!Array.isArray(b)||b[0]!==d||!b.slice(1,5).every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0)||b.length<6||typeof b[5]!=='number'||!Number.isFinite(b[5])||b[5]<0||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])||typeof row.close!=='number'||!Number.isFinite(row.close)||Math.abs(row.close-b[4])>0.001)return false;
+  if(!k||row.date!==d||rows.has(k)||!Array.isArray(b)||b[0]!==d||!b.slice(1,5).every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0)||b.length<6||typeof b[5]!=='number'||!Number.isFinite(b[5])||b[5]<0||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])||typeof row.close!=='number'||!Number.isFinite(row.close)||Math.abs(row.close-b[4])>0.001)return '個股日期、K棒或重複代號異常 '+(row?.code||'未知');
   rows.set(k,row);counts[row.market]++;
  }
- if(Object.keys(floor).some(m=>counts[m]<floor[m]))return false;
+ if(Object.keys(floor).some(m=>counts[m]<floor[m]))return '市場檔數不足';
  if(prior&&Array.isArray(prior.rows)&&r224MarketDateOK(prior.asOf)&&prior.asOf<=d){
   const pc={'上市':0,'上櫃':0},seen=new Set();for(const row of prior.rows){const k=identity(row);if(k&&!seen.has(k)){seen.add(k);pc[row.market]++;}}
-  if(Object.keys(floor).some(m=>pc[m]>=floor[m]&&counts[m]<Math.ceil(pc[m]*.9)))return false;
+  if(Object.keys(floor).some(m=>pc[m]>=floor[m]&&counts[m]<Math.ceil(pc[m]*.9)))return '市場檔數較前次減少超過10%';
  }
  const candidates=new Set(),fields=['neck','neckDate','priceConfirmed','unifiedStage','unifiedScore','launchStage','riskLevel','close'];
- for(const c of radar.candidates){const k=identity(c),row=rows.get(k);if(!row||candidates.has(k)||c.date!==d||fields.some(f=>(c[f]??null)!==(row[f]??null)))return false;candidates.add(k);}
- return true;
+ for(const c of radar.candidates){const k=identity(c),row=rows.get(k);if(!row||candidates.has(k)||c.date!==d)return '候選股缺漏、重複或日期不符 '+(c?.code||'未知');const mismatch=fields.find(f=>(c[f]??null)!==(row[f]??null));if(mismatch)return '候選股 '+c.code+' 欄位不一致 '+mismatch;candidates.add(k);}
+ return '';
 }
+function r224CacheablePair(radar,universe,prior=null){return r225PairIssue(radar,universe,prior)==='';}
 async function r224SaveVerified(name,value){
  const response=value&&r224Responses.get(value);if(!response||!('caches' in window))return;
  try{const cache=await caches.open(EOD_CACHE);await cache.put(eodUrl(name),response); }catch(e){console.info('快照保存失敗',name)}finally{r224Responses.delete(value)}
 }
 const isValidUniverse=(obj,date)=>Boolean(obj&&obj.asOf===date&&Array.isArray(obj.rows)&&obj.rows.length>500);
-function stampStatus(msg){const target=$('#dataStatus');if(target)target.textContent=msg;}
+function stampStatus(msg){const target=$('#dataStatus');if(target)target.textContent=msg;const btn=$('#refreshBtn');if(btn)btn.title=msg;}
 function pauseForPaint(){return new Promise(resolve=>setTimeout(resolve,0));}
 async function cachedResponse(name){
  if(!('caches' in window))return null;
@@ -4368,12 +4371,12 @@ async function loadData(){
   // without waiting for multi-megabyte universe or repeating an all-stock sort.
   const intelTask=fetchEod('market-intel.json',7000).then(v=>({ok:true,v}),err=>({ok:false,err}));
   let obj;
-  try{obj=await fetchEod('radar.json',7000);if(!r224AcceptRadar(obj,lastUniverseRaw?.asOf))throw Error('雷達格式或日期未通過核對，保留有效快照')}
+  try{obj=await fetchEod('radar.json',30000);if(!r224AcceptRadar(obj,lastUniverseRaw?.asOf))throw Error('雷達格式或日期未通過核對，保留有效快照')}
   catch(e){
    if(run!==loadRun)return;
    stampStatus(state.payload?'伺服器無法核對 · 保留 '+state.payload.asOf+' 快照':'雷達資料無法下載 · 請檢查 GitHub Actions');
    if(!state.payload){state.payload={candidates:[],counts:{},stockCount:0,eligibleCount:0};state.mode='empty';render()}
-   console.warn('雷達來源',e);return;
+   console.warn('雷達來源',e);toast('行情讀取失敗：'+(e?.name==='AbortError'?'雷達下載逾時':(e?.message||'雷達下載失敗')),8000);return;
   }
   if(run!==loadRun)return;
   const alreadyLoaded=isValidUniverse(state.universe,obj.asOf);
@@ -4406,11 +4409,10 @@ async function loadData(){
    }
    if(!verified){
     // A full download is sometimes necessary, but NEVER empty existing cards.
-    // Fail quickly and make the unverified status visible rather than spinning
-    // for >25 seconds on every mobile swipe/refresh.
-    univ=await fetchEod('universe.json',10000);
+    // Keep the old verified view usable during the bounded large-file download.
+    univ=await fetchEod('universe.json',90000);
     verified=r224CacheablePair(obj,univ,lastUniverseRaw);
-    if(!verified)universeFailure='檔案日期或內容不一致';
+    if(!verified)universeFailure=r225PairIssue(obj,univ,lastUniverseRaw);
    }
   }catch(e){universeFailure=e?.name==='AbortError'?'下載逾時':'下載失敗';console.warn('全市場資料',e)}
   if(run!==loadRun)return;
@@ -4427,13 +4429,14 @@ async function loadData(){
     state.payload={...obj,candidates:[],eligibleCount:0,candidateCount:0};state.mode='partial';state.loadingExtra=false;render();
     stampStatus('全市場'+(universeFailure||'未驗證')+' · 暫無完整名單');
    }
+   toast('行情未更新：'+(universeFailure||'全市場未驗證'),8000);
    return;
   }
   const supplemental=intel||(state.payload?.asOf===obj.asOf&&ChaopanIntel.safeMarket(state.marketIntel,obj.asOf)?state.marketIntel:null);
   if(!(sameRadar&&alreadyLoaded&&unchanged))applySnapshot(obj,univ,supplemental,{cached:false});
   else if(intel){state.marketIntel=intel;render()}
   state.cachedSnapshot=false;state.loadingExtra=false;
-  stampStatus('個股資料 '+obj.asOf+' 已核對'+(intel?' · 指數法人依來源顯示':' · 官方補充資料未取得'));
+  stampStatus('個股資料 '+obj.asOf+' 已核對'+(intel?' · 指數法人依來源顯示':' · 官方補充資料未取得'));toast('個股資料 '+obj.asOf+' 已核對');
   await pauseForPaint();
   // Commit only after both stock files agree; rejected responses never replace the old cache.
   await r224SaveVerified('universe.json',univ);await r224SaveVerified('radar.json',obj);
@@ -6470,8 +6473,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R225-20261130-round15';
- const BUILD_LABEL='r225 · 第十五輪通知一致性核對';
+ const BUILD_ID='R225-20261201-eod-read-fix';
+ const BUILD_LABEL='r225 · 行情讀取修正';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
