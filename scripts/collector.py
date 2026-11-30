@@ -75,8 +75,10 @@ def make_bar(date,code,name,market,opn,high,low,close,shares,next_limit=None):
     # Reject impossible candles before they contaminate history, averages,
     # charting, and the breakout scan. Closing prices alone are insufficient.
     if high+1e-8<max(opn,low,close) or low-1e-8>min(opn,close):return None
+    limit=num(next_limit)
+    if limit is not None and (not math.isfinite(limit) or limit<=0):limit=None
     return {'code':str(code).strip(),'name':str(name).strip(),'market':market,
-            'bar':[date,round(opn,3),round(high,3),round(low,3),round(close,3),round(shares/1000,2),num(next_limit)]}
+            'bar':[date,round(opn,3),round(high,3),round(low,3),round(close,3),round(shares/1000,2),limit]}
 
 
 def historical_date_matches(payload, expected, table=None):
@@ -121,14 +123,18 @@ def parse_otc_historical(resp,date):
     result={}
     if not isinstance(resp,dict) or not historical_date_matches(resp,date):return result
     records=resp.get('aaData') or resp.get('data') or resp.get('iData') or []
+    fields=resp.get('fields')
+    if isinstance(fields,list) and fields and all(isinstance(x,str) for x in fields) and isinstance(records,list) and all(isinstance(r,(list,tuple)) for r in records):
+        return parse_otc_modern({**resp,'tables':[{'fields':fields,'data':records}]},date)
     for r in records:
         if isinstance(r,dict):
             code=r.get('代號') or r.get('SecuritiesCompanyCode') or r.get('Code')
             name=r.get('名稱') or r.get('CompanyName') or r.get('Name')
             it=make_bar(date,code,name,'上櫃',r.get('開盤') or r.get('Open'),r.get('最高') or r.get('High'),r.get('最低') or r.get('Low'),r.get('收盤') or r.get('Close'),r.get('成交股數') or r.get('TradingShares'),r.get('次日漲停價') or r.get('NextLimitUp'))
         elif isinstance(r,(list,tuple)) and len(r)>=8:
-            # TPEx historical format: [股票代碼, 名稱, 收盤, 漲跌, 開盤, 最高, 最低, 成交股數, ...]
-            it=make_bar(date,r[0],r[1],'上櫃',r[4],r[5],r[6],r[2],r[7],r[13] if len(r)>13 else None)
+            # TPEx 17-column report: index 13 is last ask size; 15 is next-day limit up.
+            # Unknown/truncated layouts provide OHLCV only; never guess a limit column.
+            it=make_bar(date,r[0],r[1],'上櫃',r[4],r[5],r[6],r[2],r[7],r[15] if len(r)==17 else None)
         else: it=None
         if it:result[it['code']]=it
     return result
@@ -211,7 +217,7 @@ def fetch_market(date,market,allow_latest,min_count=None):
     roc=dt.date.fromisoformat(date)
     rocstr=f'{roc.year-1911}/{roc.month:02d}/{roc.day:02d}'
     # Modern TPEx whole-market historical daily report (preferred)
-    modern=f'https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?{urllib.parse.urlencode({"response":"json","date":rocstr})}'
+    modern=f'https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?{urllib.parse.urlencode({"response":"json","date":date.replace("-","/"),"type":"EW","order":"0","sort":"asc"})}'
     try:
         data=parse_otc_modern(get_json(modern),date)
         if len(data)>=threshold:return data
