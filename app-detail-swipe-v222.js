@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R225-20261130-round11 */
+/* CHAOPAN_RADAR_BUILD: R225-20261130-round14 */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6470,8 +6470,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R225-20261130-round11';
- const BUILD_LABEL='r225 · 第十一輪行情日期核對';
+ const BUILD_ID='R225-20261130-round14';
+ const BUILD_LABEL='r225 · 第十四輪歷史完整性核對';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
