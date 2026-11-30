@@ -40,7 +40,8 @@ jobs:
           import datetime as dt, hashlib, json, math, os, pathlib, subprocess, sys, time, urllib.request, urllib.parse, unittest
           SITE='https://love18960928-lgtm.github.io/chaopan-radar/'
           BRANCH='radar-notify-state'
-          TODAY=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
+          NOW_TAIPEI=dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+          TODAY=NOW_TAIPEI.date().isoformat()
           FILES=('data/radar.json','data/universe.json','data/taiex-daily.json','data/etf-daily.json')
           NAV_SOURCE='SITCA open data 11109/160547'
           DIV_SOURCES=(NAV_SOURCE,'TWSE announcement 2026-10-30')
@@ -73,19 +74,53 @@ jobs:
               i=row.get('institutional')
               if not isinstance(i,dict) or i.get('date')!=date or not all(num(i.get(k)) for k in FLOW_KEYS):return None
               return {k:i[k] for k in (*FLOW_KEYS,'dealerOwnNetShares','dealerHedgeNetShares','totalNetShares') if num(i.get(k))}
-          def stock_day(obj):
-              d=obj.get('asOf'); m=obj.get('marketAsOf') or {}
-              return d if day(d) and all(m.get(k)==d for k in ('上市','上櫃')) else None
+          def eod_day(d):
+              return day(d) and not (d==TODAY and (NOW_TAIPEI.hour,NOW_TAIPEI.minute)<(13,30))
 
-          def extract(docs):
-              out={}; radar=docs.get(FILES[0],{}); univ=docs.get(FILES[1],{}); d=stock_day(radar)
-              if d and stock_day(univ)==d and isinstance(univ.get('rows'),list) and len(univ['rows'])>500 and isinstance(radar.get('candidates'),list):
-                  for r in univ['rows']:
-                      if not isinstance(r,dict) or not r.get('code') or r.get('date')!=d:continue
-                      key=str(r.get('market'))+'-'+str(r['code']); b=bars(r,d)
-                      if b:record(out,'個股行情／歷史K線',key,d,b)
-                  if len(out.get('個股行情／歷史K線',{}))<501 or not all(any(k.startswith(m+'-') for k in out.get('個股行情／歷史K線',{})) for m in ('上市','上櫃')):
-                      out.pop('個股行情／歷史K線',None)
+          def stock_day(obj):
+              if not isinstance(obj,dict):return None
+              d=obj.get('asOf'); m=obj.get('marketAsOf') or {}
+              if not isinstance(m,dict) or not eod_day(d):return None
+              return d if all(m.get(k)==d for k in ('上市','上櫃')) else None
+
+          def stock_release(radar, univ, prior=None):
+              """Align notification acceptance with R225 UI, plus full history validation."""
+              d=stock_day(radar)
+              if not d or stock_day(univ)!=d or radar.get('mode')!='live':return None
+              rows=univ.get('rows'); candidates=radar.get('candidates')
+              if not isinstance(rows,list) or not isinstance(candidates,list):return None
+              if univ.get('coverage')!=len(rows) or radar.get('universeCount')!=len(rows) or radar.get('candidateCount')!=len(candidates):return None
+              floor={'上市':700,'上櫃':450}; counts=dict.fromkeys(floor,0); indexed={}; histories={}
+              def identity(r):
+                  if not isinstance(r,dict):return None
+                  m=r.get('market'); c=r.get('code')
+                  return m+'-'+c if m in floor and isinstance(c,str) and c and c[0] in '0123456789' else None
+              for row in rows:
+                  k=identity(row)
+                  if not k or k in indexed or row.get('date')!=d or not num(row.get('close')):return None
+                  b=bars(row,d)
+                  if not b:return None
+                  indexed[k]=row; histories[k]=b; counts[row['market']]+=1
+              if any(counts[m]<floor[m] for m in floor):return None
+              old=(prior or {}).get('tracked',{}).get('個股行情／歷史K線',{})
+              latest=max((v['date'] for v in old.values()),default='')
+              if latest>d:return None
+              if latest:
+                  for m in floor:
+                      n=sum(k.startswith(m+'-') and v['date']==latest for k,v in old.items())
+                      if n>=floor[m] and counts[m]<math.ceil(n*.9):return None
+              seen=set(); fields=('neck','neckDate','priceConfirmed','unifiedStage','unifiedScore','launchStage','riskLevel','close')
+              for c in candidates:
+                  k=identity(c); row=indexed.get(k)
+                  if not row or k in seen or c.get('date')!=d or any(c.get(f)!=row.get(f) for f in fields):return None
+                  seen.add(k)
+              return d,histories
+
+          def extract(docs, prior=None):
+              out={}; radar=docs.get(FILES[0],{}); univ=docs.get(FILES[1],{}); verified=stock_release(radar,univ,prior)
+              if verified:
+                  d,histories=verified
+                  for key,b in histories.items():record(out,'個股行情／歷史K線',key,d,b)
                   # Only stable analysis values, never run/build timestamps. On same date real level changes are detected.
                   scans=[]
                   for r in radar['candidates']:
@@ -103,17 +138,23 @@ jobs:
                       out.setdefault('三大法人（個股已核對範圍）',{})
                   else:out.pop('三大法人（個股已核對範圍）',None)
               ix=docs.get(FILES[2],{}); d=ix.get('asOf')
-              if ix.get('schema')=='chaopan-taiex-daily-v1' and ix.get('source') in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST') and day(d):
+              if ix.get('schema')=='chaopan-taiex-daily-v1' and ix.get('source') in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST') and eod_day(d):
                   b=bars(ix,d,True)
                   if b and len(b)>=45:record(out,'加權指數日K','TAIEX',d,b)
               etf=docs.get(FILES[3],{}); rows=etf.get('rows')
-              if etf.get('schema')==1 and etf.get('kind')=='etf-official-eod' and isinstance(rows,list):
+              # A batch notification is not valid when the same ETF appears twice or
+              # when any row belongs to another trading day. Keep other modules independent.
+              checked=[]; seen=set(); d=etf.get('asOf')
+              if etf.get('schema')==1 and etf.get('kind')=='etf-official-eod' and isinstance(rows,list) and eod_day(d):
                   for r in rows:
-                      if not isinstance(r,dict):continue
-                      code=r.get('code'); d=r.get('latestDate')
-                      if not isinstance(code,str) or not code or not day(d):continue
+                      code=r.get('code') if isinstance(r,dict) else None
+                      if not isinstance(code,str) or not code or code in seen or r.get('latestDate')!=d:
+                          checked=[]; break
                       b=bars(r,d)
-                      if not b:continue
+                      if not b:checked=[]; break
+                      seen.add(code); checked.append((r,code,b))
+              if checked:
+                  for r,code,b in checked:
                       record(out,'ETF收盤行情',code,d,b)
                       for kind in ('ETF三大法人','ETF淨值及折溢價','ETF配息公告'):out.setdefault(kind,{})
                       i=flow(r,d)
@@ -212,7 +253,7 @@ jobs:
               return True
 
           def main():
-              docs=load_verified(); current=extract(docs); state,base=load_state()
+              docs=load_verified(); state,base=load_state(); current=extract(docs,state)
               if not current:
                   raise RuntimeError('No verified live data, no notification and no state change')
               events=compare(state,current)
@@ -246,7 +287,7 @@ jobs:
           class Tests(unittest.TestCase):
               def row(self,d='2026-11-25'):
                   return {'code':'00406A','latestDate':d,'close':6.26,'bars':[[d,6.3,6.4,6.2,6.26,100]],'institutional':{'date':d,'foreignNetShares':-1,'trustNetShares':0,'dealerNetShares':1,'dealerOwnNetShares':1,'dealerHedgeNetShares':0,'totalNetShares':0,'source':'TWSE T86','unit':'shares'},'navDetail':{'date':d,'nav':6.31,'currency':'TWD','source':NAV_SOURCE},'distributionDetail':{'latest':{'exDate':'2026-11-03','payDate':'2026-11-27','amount':.138,'source':NAV_SOURCE}}}
-              def ext(self,r):return extract({FILES[3]:{'schema':1,'kind':'etf-official-eod','rows':[r]}})
+              def ext(self,r):return extract({FILES[3]:{'schema':1,'kind':'etf-official-eod','asOf':r['latestDate'],'rows':[r]}})
               def test_baseline(self):self.assertEqual(compare({},self.ext(self.row())),[])
               def test_unchanged(self):
                   s={};r=self.row();compare(s,self.ext(r));r['updatedAt']='different';self.assertEqual(compare(s,self.ext(r)),[])
@@ -278,8 +319,8 @@ jobs:
                   finally:os.environ.update(old)
               def test_stock_flow_only(self):
                   d='2026-11-25'; base={'asOf':d,'marketAsOf':{'上市':d,'上櫃':d}}
-                  rows=[{'code':str(i),'market':'上市' if i<300 else '上櫃','date':d,'close':10,'bars':[[d,10,11,9,10,100]]} for i in range(501)]
-                  radar=dict(base,candidates=[dict(rows[0],neck=10)]); u=dict(base,rows=rows); docs={FILES[0]:radar,FILES[1]:u}
+                  rows=[{'code':str(i),'market':'上市' if i<700 else '上櫃','date':d,'close':10,'bars':[[d,10,11,9,10,100]]} for i in range(1150)]
+                  rows[0]['neck']=10;radar=dict(base,mode='live',candidates=[dict(rows[0])],candidateCount=1,universeCount=len(rows)); u=dict(base,rows=rows,coverage=len(rows)); docs={FILES[0]:radar,FILES[1]:u}
                   s={};compare(s,extract(docs));radar['candidates'][0]['institutional']={'date':d,'foreignNetShares':100,'trustNetShares':0,'dealerNetShares':-100}
                   self.assertEqual([x['kind'] for x in compare(s,extract(docs))],['三大法人（個股已核對範圍）'])
               def test_new_module_baseline(self):
@@ -312,14 +353,46 @@ jobs:
               def test_independent_notification_send(self):
                   from unittest.mock import patch
                   r=self.row();s={};compare(s,self.ext(r));r['navDetail']['nav']=6.32;r['institutional']['foreignNetShares']=-2;r['institutional']['totalNetShares']=-1
-                  with patch.dict(os.environ,{'NTFY_URL':'https://example.test/private','NTFY_TOKEN':'secret'}),patch(__name__+'.load_verified',return_value={FILES[3]:{'schema':1,'kind':'etf-official-eod','rows':[r]}}),patch(__name__+'.load_state',return_value=(s,None)),patch(__name__+'.save_state',return_value='base'),patch(__name__+'.push',return_value=True) as send:
+                  with patch.dict(os.environ,{'NTFY_URL':'https://example.test/private','NTFY_TOKEN':'secret'}),patch(__name__+'.load_verified',return_value={FILES[3]:{'schema':1,'kind':'etf-official-eod','asOf':r['latestDate'],'rows':[r]}}),patch(__name__+'.load_state',return_value=(s,None)),patch(__name__+'.save_state',return_value='base'),patch(__name__+'.push',return_value=True) as send:
                       main();self.assertEqual(send.call_count,2);self.assertEqual(s['pending'],[]);self.assertNotEqual(send.call_args_list[0].args[1],send.call_args_list[1].args[1])
               def test_failed_send_keeps_pending(self):
                   from unittest.mock import patch
                   r=self.row();s={};compare(s,self.ext(r));r['navDetail']['nav']=6.32
-                  with patch.dict(os.environ,{'NTFY_URL':'https://example.test/private','NTFY_TOKEN':'secret'}),patch(__name__+'.load_verified',return_value={FILES[3]:{'schema':1,'kind':'etf-official-eod','rows':[r]}}),patch(__name__+'.load_state',return_value=(s,None)),patch(__name__+'.save_state',return_value='base'),patch(__name__+'.push',side_effect=RuntimeError('simulated failure')):
+                  with patch.dict(os.environ,{'NTFY_URL':'https://example.test/private','NTFY_TOKEN':'secret'}),patch(__name__+'.load_verified',return_value={FILES[3]:{'schema':1,'kind':'etf-official-eod','asOf':r['latestDate'],'rows':[r]}}),patch(__name__+'.load_state',return_value=(s,None)),patch(__name__+'.save_state',return_value='base'),patch(__name__+'.push',side_effect=RuntimeError('simulated failure')):
                       with self.assertRaises(RuntimeError):main()
                       self.assertEqual(len(s['pending']),1)
+              def test_round15_index_before_close(self):
+                  from unittest.mock import patch
+                  d='2026-11-30'; bs=[[(dt.date(2026,10,1)+dt.timedelta(days=i)).isoformat(),10,11,9,10,100] for i in range(44)]+[[d,10,11,9,10,100]]
+                  ix={'schema':'chaopan-taiex-daily-v1','source':'TWSE/TAIEX/MI_5MINS_HIST','asOf':d,'bars':bs}
+                  with patch(__name__+'.TODAY',d),patch(__name__+'.NOW_TAIPEI',dt.datetime(2026,11,30,9,0)):
+                      self.assertFalse(extract({FILES[2]:ix}))
+                  with patch(__name__+'.TODAY',d),patch(__name__+'.NOW_TAIPEI',dt.datetime(2026,11,30,13,30)):
+                      self.assertIn('加權指數日K',extract({FILES[2]:ix}))
+              def test_round15_etf_before_close(self):
+                  from unittest.mock import patch
+                  d='2026-11-30'; r=self.row(d)
+                  with patch(__name__+'.TODAY',d),patch(__name__+'.NOW_TAIPEI',dt.datetime(2026,11,30,9,0)):
+                      self.assertFalse(self.ext(r))
+                  with patch(__name__+'.TODAY',d),patch(__name__+'.NOW_TAIPEI',dt.datetime(2026,11,30,13,30)):
+                      self.assertIn('ETF收盤行情',self.ext(r))
+              def batch(self, rows, d='2026-11-25'):
+                  return extract({FILES[3]:{'schema':1,'kind':'etf-official-eod','asOf':d,'rows':rows}})
+              def test_round15_duplicate_etf(self):
+                  self.assertFalse(self.batch([self.row(),self.row()]))
+              def test_round15_mixed_etf_days(self):
+                  a=self.row(); b=self.row('2026-11-24'); b['code']='0050'
+                  self.assertFalse(self.batch([a,b]))
+              def test_round15_etf_asof_conflict(self):
+                  self.assertFalse(self.batch([self.row()],'2026-11-24'))
+              def test_round15_etf_bad_row_not_complete(self):
+                  a=self.row(); b=self.row(); b['code']='0050'; b['bars'][0][2]=5
+                  self.assertFalse(self.batch([a,b]))
+              def test_round15_etf_valid_batch(self):
+                  a=self.row(); b=self.row(); b['code']='0050'
+                  self.assertEqual(set(self.batch([a,b])['ETF收盤行情']),{'00406A','0050'})
+              def test_round15_missing_etf_asof(self):
+                  self.assertFalse(extract({FILES[3]:{'schema':1,'kind':'etf-official-eod','rows':[self.row()]}}))
           if __name__=='__main__':
               if '--self-test' in sys.argv:unittest.main(argv=[sys.argv[0]],verbosity=2)
               else:main()
