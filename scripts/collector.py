@@ -28,6 +28,7 @@ from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
 from breakout_certification import certify_universe
 from valuation_verified_v14 import enrich_verified_targets
+from market_intel_v311 import date_iso, report_date
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY = ROOT / 'storage' / 'history.json'
@@ -78,12 +79,34 @@ def make_bar(date,code,name,market,opn,high,low,close,shares,next_limit=None):
             'bar':[date,round(opn,3),round(high,3),round(low,3),round(close,3),round(shares/1000,2),num(next_limit)]}
 
 
+def historical_date_matches(payload, expected, table=None):
+    """Require independent response-date evidence; never use the request as evidence.
+
+    Date fields are authoritative; a complete report title date is accepted
+    when the provider omits the field. Conflicting evidence fails closed.
+    """
+    evidence=[]
+    for obj in (payload, table):
+        if not isinstance(obj,dict): continue
+        for key in ('date','Date','reportDate'):
+            if key in obj:
+                value=date_iso(obj[key])
+                if value is None: return False
+                evidence.append(value)
+        for key in ('title','reportTitle'):
+            if key in obj:
+                value=report_date(obj[key])
+                if value: evidence.append(value)
+    return bool(evidence) and all(x==expected for x in evidence)
+
+
 def parse_twse_rwd(resp,date):
     result={}
-    if resp.get('stat')!='OK':return result
+    if not isinstance(resp,dict) or resp.get('stat')!='OK':return result
     for tbl in resp.get('tables',[]):
         fields=[str(x).strip() for x in tbl.get('fields',[])]
         if not all(k in fields for k in ('證券代號','證券名稱','開盤價','最高價','最低價','收盤價','成交股數')):continue
+        if not historical_date_matches(resp,date,tbl):continue
         ix={k:fields.index(k) for k in ('證券代號','證券名稱','開盤價','最高價','最低價','收盤價','成交股數')}
         for row in tbl.get('data',[]):
             try: item=make_bar(date,row[ix['證券代號']],row[ix['證券名稱']],'上市',row[ix['開盤價']],row[ix['最高價']],row[ix['最低價']],row[ix['收盤價']],row[ix['成交股數']])
@@ -96,7 +119,7 @@ def parse_twse_rwd(resp,date):
 def parse_otc_historical(resp,date):
     """TPEx historical JSON: data/aaData arrays in format code,name,close,change,open,high,low,shares,..."""
     result={}
-    if not isinstance(resp,dict):return result
+    if not isinstance(resp,dict) or not historical_date_matches(resp,date):return result
     records=resp.get('aaData') or resp.get('data') or resp.get('iData') or []
     for r in records:
         if isinstance(r,dict):
@@ -133,6 +156,7 @@ def parse_otc_modern(resp,date):
             'next':col('次日漲停價'),
         }
         if any(columns[k] is None for k in ('code','name','open','high','low','close','shares')):continue
+        if not historical_date_matches(resp,date,table):continue
         for row in table.get('data',[]):
             try:
                 r=lambda k:row[columns[k]] if columns[k] is not None else None

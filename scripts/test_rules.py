@@ -47,15 +47,15 @@ class RadarTests(unittest.TestCase):
         x=build_snapshot({'one':{'code':'1234','name':'A','market':'上市','bars':[]}})
         self.assertEqual(x['mode'],'warming')
     def test_twse_dynamic_columns(self):
-        data={'stat':'OK','tables':[{'fields':['證券代號','證券名稱','成交股數','開盤價','最高價','最低價','收盤價'],'data':[['2330','台積電','12,000,000','100','110','98','106'],['0050','ETF','2,000,000','100','110','98','106']]}]}
+        data={'stat':'OK','date':'20261013','tables':[{'fields':['證券代號','證券名稱','成交股數','開盤價','最高價','最低價','收盤價'],'data':[['2330','台積電','12,000,000','100','110','98','106'],['0050','ETF','2,000,000','100','110','98','106']]}]}
         out=parse_twse_rwd(data,'2026-10-13')
         self.assertEqual(out['2330']['bar'][5],12000)
         self.assertNotIn('0050',out)
     def test_otc_old_schema(self):
-        out=parse_otc_historical({'aaData':[['6488','環球晶','500','+5','495','502','494','2,500,000']]},'2026-10-13')
+        out=parse_otc_historical({'reportDate':'115/10/13','aaData':[['6488','環球晶','500','+5','495','502','494','2,500,000']]},'2026-10-13')
         self.assertEqual(out['6488']['bar'][5],2500)
     def test_otc_modern_schema(self):
-        payload={'tables':[{'fields':['代號','名稱','收盤','開盤','最高','最低','成交股數','次日漲停價'],'data':[['6488','環球晶','510','498','512','494','3,250,000','561']]}]}
+        payload={'date':'115/10/13','tables':[{'fields':['代號','名稱','收盤','開盤','最高','最低','成交股數','次日漲停價'],'data':[['6488','環球晶','510','498','512','494','3,250,000','561']]}]}
         out=parse_otc_modern(payload,'2026-10-13')
         self.assertEqual(out['6488']['bar'][5],3250)
         self.assertEqual(out['6488']['bar'][6],561)
