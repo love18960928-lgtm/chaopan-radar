@@ -10,6 +10,10 @@ on:
         description: '回補窗口結束距今幾天：依序執行 0、90、180、270、360（每批90天）'
         required: false
         default: '0'
+      expected_trade_date:
+        description: '指定必須發布的交易日（YYYY-MM-DD；空白=一般更新，休市日請留空）'
+        required: false
+        default: ''
   workflow_call:
     inputs:
       backfill_days:
@@ -56,6 +60,44 @@ jobs:
             exit 1
           fi
           time python -u scripts/collector.py --backfill "$BACKFILL" --backfill-offset "$BACKFILL_OFFSET" --delay 1.1
+      - name: Verify requested EOD date and report collection coverage
+        env:
+          EXPECTED_TRADE_DATE: ${{ inputs.expected_trade_date || '' }}
+        run: |
+          python - <<'PYDATE'
+          import json, math, os
+          from datetime import date, datetime, timedelta, timezone
+          from pathlib import Path
+          expected=os.environ.get('EXPECTED_TRADE_DATE','').strip()
+          now=datetime.now(timezone(timedelta(hours=8)))
+          if expected and (date.fromisoformat(expected).isoformat()!=expected or expected>now.date().isoformat()):
+              raise SystemExit('Invalid expected trading date')
+          radar=json.loads(Path('data/radar.json').read_text(encoding='utf-8'))
+          universe=json.loads(Path('data/universe.json').read_text(encoding='utf-8'))
+          history=json.loads(Path('storage/history.json').read_text(encoding='utf-8'))
+          target=expected or now.date().isoformat()
+          counts={m:{} for m in ('上市','上櫃')}
+          for stock in history.get('stocks',[]):
+              market=stock.get('market'); code=stock.get('code')
+              if market not in counts or not code: continue
+              for bar in stock.get('bars',[]):
+                  if isinstance(bar,list) and len(bar)>=6 and isinstance(bar[0],str) and bar[0]<=target:
+                      counts[market].setdefault(bar[0],set()).add(str(code))
+          lines=[f'Expected trading date: {expected or "not specified"}',f'Radar asOf: {radar.get("asOf")}',f'Universe asOf: {universe.get("asOf")}']
+          for market,floor in [('上市',700),('上櫃',450)]:
+              dates=counts[market]; prior=max((d for d in dates if d<target),default=None)
+              prior_n=len(dates.get(prior,()))
+              required=max(floor,math.ceil(prior_n*.90)) if prior_n>=floor else floor
+              lines.append(f'{market}: {target} collected {len(dates.get(target,()))}; required {required}; previous {prior} ({prior_n}); latest {max(dates,default="none")}')
+          msg='\n'.join(lines)
+          print(msg,flush=True)
+          if os.environ.get('GITHUB_STEP_SUMMARY'):
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write('\n### EOD target date\n\n```\n'+msg+'\n```\n')
+          if expected and (radar.get('asOf')!=expected or universe.get('asOf')!=expected or radar.get('mode')!='live'):
+              raise SystemExit('::error::Requested EOD date not collected/published locally; inspect Collect official Taiwan market data logs. No new snapshot will be committed by this run.')
+          if not expected and now.weekday()<5 and now.hour>=16 and (radar.get('asOf')!=target or universe.get('asOf')!=target):
+              print('::warning::Current-date EOD is not confirmed. Check exchange holiday or collection logs; old data is NOT a current-day update.')
+          PYDATE
       - name: Verify all strategy and data rules (required)
         run: time python -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Collect verified supplemental official EOD data
