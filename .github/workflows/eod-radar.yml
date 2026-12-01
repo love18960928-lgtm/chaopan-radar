@@ -74,9 +74,8 @@ jobs:
           from pathlib import Path
           from datetime import date, datetime, timedelta, timezone
           now=datetime.now(timezone(timedelta(hours=8)))
-          target=now.date()
-          if now.hour<14:
-              target-=timedelta(days=1)
+          cutoff=now.date() if now.hour>=14 else now.date()-timedelta(days=1)
+          target=cutoff
           while target.weekday()>=5:
               target-=timedelta(days=1)
           day=target.isoformat()
@@ -92,7 +91,7 @@ jobs:
           try:
               radar=json.loads(Path('data/radar.json').read_text(encoding='utf-8'))
               universe=json.loads(Path('data/universe.json').read_text(encoding='utf-8'))
-              current=(radar.get('mode')=='live' and radar.get('asOf')==universe.get('asOf') and isinstance(radar.get('asOf'),str) and day<=radar['asOf']<=now.date().isoformat() and all((x.get('marketAsOf') or {}).get(m)==radar['asOf'] for x in (radar,universe) for m in ('上市','上櫃')))
+              current=(radar.get('mode')=='live' and radar.get('asOf')==universe.get('asOf') and isinstance(radar.get('asOf'),str) and day<=radar['asOf']<=cutoff.isoformat() and date.fromisoformat(radar['asOf']).isoformat()==radar['asOf'] and all((x.get('marketAsOf') or {}).get(m)==radar['asOf'] for x in (radar,universe) for m in ('上市','上櫃')))
           except (OSError, ValueError, TypeError, AttributeError):
               current=False
           run_update=not current
@@ -149,6 +148,9 @@ jobs:
                   raise SystemExit(1)
               if parsed>now.date():
                   report(f'Requested date {value} is after runner Taiwan date {now.date()}; no collection or publication attempted.')
+                  raise SystemExit(1)
+              if parsed==now.date() and now.hour<14:
+                  report(f'Requested date {value} is not eligible for EOD before 14:00 Taiwan time.')
                   raise SystemExit(1)
               value=parsed.isoformat()
           mode='exact' if value else 'none'
@@ -217,8 +219,14 @@ jobs:
           if os.environ.get('GITHUB_STEP_SUMMARY'):
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write('\n### EOD target date\n\n```\n'+msg+'\n```\n')
           day=radar.get('asOf')
-          if not isinstance(day,str) or date.fromisoformat(day).isoformat()!=day or day>now.date().isoformat() or universe.get('asOf')!=day or radar.get('mode')!='live':
+          cutoff=now.date() if now.hour>=14 else now.date()-timedelta(days=1)
+          if not isinstance(day,str) or date.fromisoformat(day).isoformat()!=day or day>cutoff.isoformat() or universe.get('asOf')!=day or radar.get('mode')!='live':
               raise SystemExit('::error::Invalid or inconsistent EOD snapshot; publication blocked.')
+          # Defense in depth: matching top-level dates do not prove both markets are current.
+          for name,obj in (('radar',radar),('universe',universe)):
+              markets=obj.get('marketAsOf')
+              if not isinstance(markets,dict) or any(markets.get(m)!=day for m in ('上市','上櫃')):
+                  raise SystemExit(f'::error::{name} marketAsOf mismatch; publication blocked. {markets!r}')
           if expected and ((mode=='exact' and day!=expected) or (mode=='minimum' and day<expected)):
               raise SystemExit('::error::Required EOD date not collected; no new snapshot committed. Check collection coverage.')
           if mode!='exact' and now.weekday()<5 and now.hour>=16 and day!=now.date().isoformat():
