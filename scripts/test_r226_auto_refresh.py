@@ -64,14 +64,17 @@ class IndexRefresh(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'OHLC conflict'):index_ns()['update'](snapshot(),'2026-11-26',conflict,refresh=True)
 
 class EodDate(unittest.TestCase):
-    def run_step(self,label,*,index=None,radar_day='2026-11-26',universe_day=None,mode='minimum',expected='2026-11-27',raw='',trigger='schedule',hour=16,index_day='2026-11-27',market_day=None):
+    def run_step(self,label,*,index=None,radar_day='2026-11-26',universe_day=None,mode='minimum',expected='2026-11-27',raw='',trigger='schedule',hour=16,index_day='2026-11-27',market_day=None,universe_market_day=None,missing_markets=False):
         oldcwd=os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 os.chdir(tmp);Path('data').mkdir();Path('storage').mkdir()
                 universe_day=universe_day or radar_day
                 def obj(day):return {'asOf':day,'mode':'live','marketAsOf':{'上市':day,'上櫃':market_day or day}}
-                Path('data/radar.json').write_text(json.dumps(obj(radar_day)));Path('data/universe.json').write_text(json.dumps(obj(universe_day)))
+                radar,universe=obj(radar_day),obj(universe_day)
+                if universe_market_day is not None: universe['marketAsOf']['上櫃']=universe_market_day
+                if missing_markets: radar.pop('marketAsOf')
+                Path('data/radar.json').write_text(json.dumps(radar));Path('data/universe.json').write_text(json.dumps(universe))
                 Path('storage/history.json').write_text('{"stocks":[]}')
                 if index is not False:Path('data/taiex-daily.json').write_text(json.dumps(index if index is not None else snapshot(index_day)))
                 env={'GITHUB_ENV':str(Path(tmp)/'env'),'GITHUB_OUTPUT':str(Path(tmp)/'output'),'EOD_TRIGGER':trigger,'RAW_EXPECTED_TRADE_DATE':raw,'EOD_EXPECTED_TRADE_DATE':expected,'EOD_EXPECTED_DATE_MODE':mode}
@@ -86,6 +89,20 @@ class EodDate(unittest.TestCase):
     def test_manual_exact(self):self.assertIn('EOD_EXPECTED_DATE_MODE=exact',self.run_step('PYPREFLIGHT',raw='2026/11/26',trigger='workflow_dispatch'))
     def test_future_requested_date_rejected(self):
         with self.assertRaises(SystemExit):self.run_step('PYPREFLIGHT',raw='2026-11-28')
+    def test_manual_current_date_before_cutoff_blocked(self):
+        with self.assertRaises(SystemExit):self.run_step('PYPREFLIGHT',raw='2026-11-27',trigger='workflow_dispatch',hour=8)
+    def test_manual_current_date_at_cutoff_passes(self):
+        self.assertIn('EOD_EXPECTED_DATE_MODE=exact',self.run_step('PYPREFLIGHT',raw='2026-11-27',trigger='workflow_dispatch',hour=14))
+    def test_eod_current_date_before_cutoff_blocked(self):
+        with self.assertRaisesRegex(SystemExit,'Invalid or inconsistent'):self.run_step('PYDATE',radar_day='2026-11-27',hour=8,expected='',mode='none')
+    def test_eod_prior_date_before_cutoff_passes(self):
+        self.run_step('PYDATE',radar_day='2026-11-26',hour=8,expected='2026-11-26')
+    def test_backup_current_date_before_cutoff_runs(self):
+        self.assertIn('run_update=true',self.run_step('PYBACKUP',radar_day='2026-11-27',hour=8,index_day='2026-11-26'))
+    def test_backup_prior_date_before_cutoff_skips(self):
+        self.assertIn('run_update=false',self.run_step('PYBACKUP',hour=8,index_day='2026-11-26'))
+    def test_backup_malformed_date_runs(self):
+        self.assertIn('run_update=true',self.run_step('PYBACKUP',radar_day='2026-11-2x',index_day='2026-11-26'))
     def test_stale_eod_blocked(self):
         with self.assertRaises(SystemExit):self.run_step('PYDATE')
     def test_same_day_eod_passes(self):self.run_step('PYDATE',radar_day='2026-11-27')
@@ -94,6 +111,12 @@ class EodDate(unittest.TestCase):
         with self.assertRaises(SystemExit):self.run_step('PYDATE',radar_day='2026-11-27',expected='2026-11-26',mode='exact')
     def test_inconsistent_dates_blocked(self):
         with self.assertRaises(SystemExit):self.run_step('PYDATE',radar_day='2026-11-27',universe_day='2026-11-26')
+    def test_mixed_market_dates_blocked(self):
+        with self.assertRaisesRegex(SystemExit,'marketAsOf mismatch'):self.run_step('PYDATE',radar_day='2026-11-27',market_day='2026-11-26')
+    def test_universe_market_date_blocked(self):
+        with self.assertRaisesRegex(SystemExit,'marketAsOf mismatch'):self.run_step('PYDATE',radar_day='2026-11-27',universe_market_day='2026-11-26')
+    def test_missing_market_dates_blocked(self):
+        with self.assertRaisesRegex(SystemExit,'marketAsOf mismatch'):self.run_step('PYDATE',radar_day='2026-11-27',missing_markets=True)
     def test_backup_stale_runs(self):self.assertIn('run_update=true',self.run_step('PYBACKUP'))
     def test_backup_current_skips(self):self.assertIn('run_update=false',self.run_step('PYBACKUP',radar_day='2026-11-27'))
     def test_backup_incomplete_market_runs(self):self.assertIn('run_update=true',self.run_step('PYBACKUP',radar_day='2026-11-27',market_day='2026-11-26'))
