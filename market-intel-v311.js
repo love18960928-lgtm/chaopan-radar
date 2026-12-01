@@ -5,7 +5,7 @@ const num=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.i
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iso=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 const fm=(v,d=2)=>num(v)===null?'—':num(v).toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
-const signed=v=>num(v)===null?'—':(num(v)>0?'+':'')+fm(v);
+const signed=(v,d=2)=>num(v)===null?'—':(num(v)>0?'+':'')+fm(v,d);
 const tone=v=>num(v)===null?'unknown':num(v)>0?'up':num(v)<0?'down':'flat';
 const safeMarket=(intel,asOf)=>Boolean(intel&&intel.schema==='chaopan.market.v311'&&iso(intel.asOf)&&intel.asOf===asOf);
 function sourceOK(intel,key){return ['ok','retained'].includes(intel?.sources?.[key]?.status);}
@@ -94,20 +94,21 @@ function marginLight(intel,row){if(!safeMarket(intel,row?.date))return null;
 function marginPreview(intel,row){
  const r=marginLight(intel,row);if(!r)return '';
  const bal=num(r.marginLots),delta=num(r.marginDeltaLots),usage=num(r.marginUsedPct);
- const d5=num(r.margin5DayDeltaLots),d20=num(r.margin20DayDeltaLots);
+ const validDelta=v=>Number.isSafeInteger(num(v))?num(v):null;
+ const d5=validDelta(r.margin5DayDeltaLots),d20=validDelta(r.margin20DayDeltaLots);
  if(bal===null||delta===null||bal<0)return '';
  const change=num(row.changePct),risk=delta>0&&change!==null&&change<0;
  const tag=risk?'價弱融資增，留意追繳壓力':delta>0?'融資增加，觀察是否伴隨價漲量增':delta<0?'融資減少，需對照價格趨勢':'融資持平';
- return `<div class="margin-preview" aria-label="已核對個股融資水位"><span><b>融資餘額 ${fm(bal,0)}張</b><small>｜日增減 ${signed(delta)}張${usage!==null?'｜使用率 '+fm(usage,2)+'%':''}${d5!==null?'｜5日增減 '+signed(d5)+'張':''}${d20!==null?'｜20日增減 '+signed(d20)+'張':''}</small></span><small>${esc(tag)}｜${esc(r.date)}盤後</small></div>`;
+ return `<div class="margin-preview" aria-label="已核對個股融資水位"><span><b>融資餘額 ${fm(bal,0)}張</b><small>｜日增減 ${signed(delta,0)}張${usage!==null?'｜使用率 '+fm(usage,2)+'%':''}${d5!==null?'｜5日增減 '+signed(d5,0)+'張':''}${d20!==null?'｜20日增減 '+signed(d20,0)+'張':''}</small></span><small>${esc(tag)}｜${esc(r.date)}盤後</small></div>`;
 }
 function chipPanel(intel,row,plan){const x=stock(intel,row),chip=chipLight(intel,row),valid=Boolean(x);
  const entries=[['外資',x?.foreignLots],['投信',x?.trustLots],['自營商',x?.dealerLots]],margin=marginLight(intel,row);
  return `<section class="intel-chip-panel"><div class="intel-flow-head"><strong>籌碼與量能</strong><span>${valid?esc(x.date)+' 盤後':'法人資料日期待核對'}</span></div>
  <div class="intel-lights">${light(chip.tone,chip.text)}${light(plan.liquid?'up':'warn','流動性')}${light(plan.certifiedVolume?'up':'warn','突破量')}</div>
- <div class="intel-individual-grid">${entries.map(([label,v])=>`<div><span>${esc(label)}</span><strong class="${valid?tone(v):'unknown'}">${valid?signed(v):'—'}</strong><small>張</small></div>`).join('')}</div>
+ <div class="intel-individual-grid">${entries.map(([label,v])=>`<div><span>${esc(label)}</span><strong class="${valid?tone(v):'unknown'}">${valid?signed(v,3):'—'}</strong><small>張</small></div>`).join('')}</div>
  <div class="intel-volume-check"><span>20日均量 <b>${fm(plan.avg20,0)}張</b></span><span>突破量參考 <b>${fm(plan.breakoutVolNeed,0)}張</b></span></div>
- ${margin?`<div class="intel-individual-grid"><div><span>融資餘額</span><strong>${margin?fm(margin.marginLots,0):'待資料'}</strong><small>${margin?'張 · 增減 '+signed(margin.marginDeltaLots):'未接入或日期不同'}</small></div><div><span>融券餘額</span><strong>${margin?fm(margin.shortLots,0):'待資料'}</strong><small>${margin?'張 · 增減 '+signed(margin.shortDeltaLots):'未接入或日期不同'}</small></div></div>`:``}
- <details class="intel-subdetail"><summary>融資／融券・借券・分點說明</summary><p>上市融資融券：若已取得同交易日資料，顯示當日暫定餘額；實際以次一營業日更正餘額為準。上櫃融資融券只在取得同交易日官方逐股資料後顯示，缺資料不補零；借券尚待另外核對。分點統計不等於持倉或放空證據；有可靠授權來源才顯示分點。法人單日買超不代表隔日必漲。</p></details></section>`;
+ ${margin?`<div class="intel-individual-grid"><div><span>融資餘額</span><strong>${margin?fm(margin.marginLots,0):'待資料'}</strong><small>${margin?'張 · 增減 '+signed(margin.marginDeltaLots,0):'未接入或日期不同'}</small></div><div><span>融券餘額</span><strong>${margin?fm(margin.shortLots,0):'待資料'}</strong><small>${margin?'張 · 增減 '+signed(margin.shortDeltaLots,0):'未接入或日期不同'}</small></div></div>`:``}
+ <details class="intel-subdetail"><summary>融資／融券・借券・分點說明</summary><p>上市融資融券：若已取得同交易日資料，顯示當日暫定餘額；實際以次一營業日更正餘額為準。上櫃融資融券只在取得同交易日官方逐股資料後顯示，缺資料不補零；${margin?'融資融券：同日餘額已核對。':'融資融券：同日資料待核對，不能判定為零。'}借券餘額及借券賣出餘額尚未接入，不以融券數值代替。分點統計不等於持倉或放空證據；有可靠授權來源才顯示分點。法人單日買超不代表隔日必漲。</p></details></section>`;
 }
 return {num,iso,stock,chipLight,light,miniLights,marketPanel,chipPanel,marginPreview,marginLight,safeMarket,twseNeedsReview:true};
 });
