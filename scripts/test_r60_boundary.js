@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
 const s=fs.readFileSync(path.join(__dirname,'..','app-detail-swipe-v222.js'),'utf8');
 const src=s.slice(s.indexOf('function detectConsolidation(all){'),s.indexOf('function detectPriceGaps(all){'));
-const ctx={};vm.createContext(ctx);vm.runInContext(src,ctx);
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(require('fs').readFileSync(require('path').join(__dirname,'..','app-detail-swipe-v222.js'),'utf8'),ctx);
 const bar=(i,h,l,c,v=1000)=>['d'+i,c,h,l,c,v];
 const base=Array.from({length:29},(_,i)=>bar(i,i%6===0?106:103,i%6===3?94:97,100+(i%3-1)));
 assert(ctx.detectConsolidation([...base,bar(29,114,108,112,2000)]));

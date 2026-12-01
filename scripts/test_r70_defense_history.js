@@ -1,11 +1,13 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(require('path').join(__dirname,'../app-detail-swipe-v222.js'),'utf8');
 const part=source.slice(source.indexOf('function defensiveEarlyWarning(c){'),source.indexOf('function guidanceCard(c){'));
-const ctx={};vm.createContext(ctx);vm.runInContext(part,ctx);
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(require('fs').readFileSync(require('path').join(__dirname,'..','app-detail-swipe-v222.js'),'utf8'),ctx);
 const bars=Array.from({length:85},(_,i)=>{const p=100+i*.3;return [new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),p,p+1,p-1,p,1000]});
 assert.deepStrictEqual(Array.from(ctx.defenseHistory([],60)),[]);
 assert.strictEqual(ctx.defenseHistoryText({bars:[]}).includes('不足26根'),true);
-assert.strictEqual(ctx.defenseHistoryText({bars}).includes('最近60根'),true);
+assert.match(ctx.defenseHistoryText({bars}),/不能判定有無訊號/);
+ctx.sessions=bars.map(b=>b[0]);vm.runInContext('r214Sessions={dates:sessions}',ctx);
+assert.match(ctx.defenseHistoryText({bars}),/60\/60 根可核對/);
 const base=ctx.defenseHistory(bars,60);
 const extra=[...bars,['2026-04-01',110,111,109,110,1000]];
 const later=ctx.defenseHistory(extra,61).filter(e=>e.index<85);
@@ -13,5 +15,6 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(base)),JSON.parse(JSON.stringif
 const invalid=bars.map(b=>[...b]);invalid[84][5]=null;
 assert.strictEqual(ctx.defensiveEarlyWarning({bars:invalid}).stage,'unknown');
 assert.strictEqual(ctx.defenseHistory(invalid,60).some(e=>e.index===84),false);
+assert.match(ctx.defenseHistoryText({bars:invalid}),/59\/60 根可核對，1 根待核對/);
 assert.strictEqual(ctx.defenseHistory(bars,60).every(e=>e.index>=25&&e.index<85),true);
-console.log('r70 historical defense tests: 7 passed');
+console.log('r70 historical defense tests: 9 passed');

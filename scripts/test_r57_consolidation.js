@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(require('path').join(__dirname,'..','app-detail-swipe-v222.js'),'utf8');
 const fn=source.slice(source.indexOf('function detectConsolidation(all){'),source.indexOf('function detectPriceGaps(all){'));
-const ctx={};vm.createContext(ctx);vm.runInContext(fn,ctx);
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(require('fs').readFileSync(require('path').join(__dirname,'..','app-detail-swipe-v222.js'),'utf8'),ctx);
 const bar=(i,h,l,c)=>['day'+i,c,h,l,c,1000];
 const base=Array.from({length:29},(_,i)=>bar(i,i%6===0?106:103,i%6===3?94:97,100+(i%3-1)));
 const check=(bars,states,label)=>{const result=ctx.detectConsolidation(bars);assert(result,label+' should have range');assert(states.includes(result.state),label+': '+result.state);return result};
