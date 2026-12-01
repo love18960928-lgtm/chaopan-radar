@@ -22,14 +22,20 @@ on:
       backfill_offset_days:
         type: string
         default: '0'
+  # Independent trigger from successful *scheduled* index jobs only.
+  # Index jobs triggered by EOD itself are explicitly excluded below.
+  workflow_run:
+    workflows: ['加權指數盤後自動更新 (R193)']
+    types: [completed]
+    branches: [main]
   schedule:
-    # R185: Taiwan weekdays 14:37, 15:47, 17:17, 19:17, 23:17.
-    # Stagger from top/bottom of hour; preserve late official data catch-up.
-    - cron: '37 6 * * 1-5'
-    - cron: '47 7 * * 1-5'
-    - cron: '17 9,11,15 * * 1-5'
-    # Taiwan Mon-Sat 08:37 catch up previous trading day.
-    - cron: '37 0 * * 1-6'
+    # Taiwan weekdays 14:41, 15:51, 17:21, 19:21, 23:21.
+    - cron: '41 6 * * 1-5'
+    - cron: '51 7 * * 1-5'
+    - cron: '21 9,11,15 * * 1-5'
+    - cron: '43 12 * * 1-5' # Taiwan 20:43, additional retry
+    # Taiwan Mon-Sat 08:31 catch up previous trading day.
+    - cron: '31 0 * * 1-6'
 permissions:
   contents: write
   pages: write
@@ -37,20 +43,87 @@ concurrency:
   group: eod-radar-updater
   cancel-in-progress: false
 jobs:
+  backup_check:
+    if: >-
+      ${{ github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'schedule' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run_update: ${{ steps.freshness.outputs.run_update }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            data/radar.json
+            data/universe.json
+            data/taiex-daily.json
+          sparse-checkout-cone-mode: false
+      - id: freshness
+        name: Check if backup EOD is necessary
+        run: |
+          python - <<'PYBACKUP'
+          import json, os
+          from pathlib import Path
+          from datetime import date, datetime, timedelta, timezone
+          now=datetime.now(timezone(timedelta(hours=8)))
+          target=now.date()
+          if now.hour<14:
+              target-=timedelta(days=1)
+          while target.weekday()>=5:
+              target-=timedelta(days=1)
+          day=target.isoformat()
+          # Prefer the actual independently verified trading day to a weekday guess.
+          try:
+              index=json.loads(Path('data/taiex-daily.json').read_text(encoding='utf-8'))
+              candidate=index['asOf']
+              cutoff=now.date() if now.hour>=14 else now.date()-timedelta(days=1)
+              if (index.get('schema')=='chaopan-taiex-daily-v1' and index.get('source') in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST') and date.fromisoformat(candidate).isoformat()==candidate and date.fromisoformat(candidate)<=cutoff and index['bars'][-1][0]==candidate):
+                  day=candidate
+          except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
+              pass
+          try:
+              radar=json.loads(Path('data/radar.json').read_text(encoding='utf-8'))
+              universe=json.loads(Path('data/universe.json').read_text(encoding='utf-8'))
+              current=(radar.get('mode')=='live' and radar.get('asOf')==universe.get('asOf') and isinstance(radar.get('asOf'),str) and day<=radar['asOf']<=now.date().isoformat() and all((x.get('marketAsOf') or {}).get(m)==radar['asOf'] for x in (radar,universe) for m in ('上市','上櫃')))
+          except (OSError, ValueError, TypeError, AttributeError):
+              current=False
+          run_update=not current
+          print(f'Backup check: {now.isoformat()} target={day} current={current}; weekday target is not an exchange holiday certification')
+          with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as f:
+              f.write(f'run_update={str(run_update).lower()}\n')
+          PYBACKUP
   update:
+    needs: [backup_check]
+    if: ${{ !cancelled() && (github.event_name != 'workflow_run' || needs.backup_check.outputs.run_update == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0 # safe ancestry checks/rebase when other data writers commit
+      - name: Require main for publication
+        run: test "$GITHUB_REF" = refs/heads/main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Validate requested trading date before collection
         env:
           RAW_EXPECTED_TRADE_DATE: ${{ inputs.expected_trade_date || '' }}
+          EOD_TRIGGER: ${{ github.event_name }}
+          EOD_CRON: ${{ github.event.schedule || '' }}
         run: |
           python - <<'PYPREFLIGHT'
-          import os, re, unicodedata
+          import os, re, unicodedata, json
+          from pathlib import Path
           from datetime import date, datetime, timedelta, timezone
           raw=os.environ.get('RAW_EXPECTED_TRADE_DATE','')
           now=datetime.now(timezone(timedelta(hours=8)))
@@ -78,9 +151,25 @@ jobs:
                   report(f'Requested date {value} is after runner Taiwan date {now.date()}; no collection or publication attempted.')
                   raise SystemExit(1)
               value=parsed.isoformat()
-          report(f'Expected trading date: {value or "not specified"}; runner Taiwan time: {now.isoformat()}')
+          mode='exact' if value else 'none'
+          trigger=os.environ.get('EOD_TRIGGER','')
+          report(f'Trigger: {trigger}; cron: {os.environ.get("EOD_CRON", "") or "n/a"}')
+          # An independently verified index date is a minimum, not an exact date.
+          # On delayed jobs or next-morning recovery this also catches yesterday's
+          # missing stock data. A newer valid stock snapshot must never be rejected.
+          if not value and trigger in ('schedule','workflow_run'):
+              try:
+                  index=json.loads(Path('data/taiex-daily.json').read_text(encoding='utf-8'))
+                  day=index['asOf']
+                  cutoff=now.date() if now.hour>=14 else now.date()-timedelta(days=1)
+                  if (index.get('schema')=='chaopan-taiex-daily-v1' and index.get('source') in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST') and date.fromisoformat(day).isoformat()==day and date.fromisoformat(day)<=cutoff and index['bars'][-1][0]==day):
+                      value=day; mode='minimum'
+                      report('Official index snapshot confirms minimum trading date '+day)
+              except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+                  report('No usable independent index snapshot; ordinary release gate retained.')
+          report(f'Expected trading date: {value or "not specified"}; mode: {mode}; runner Taiwan time: {now.isoformat()}')
           with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as f:
-              f.write('EOD_EXPECTED_TRADE_DATE='+value+'\n')
+              f.write('EOD_EXPECTED_TRADE_DATE='+value+'\nEOD_EXPECTED_DATE_MODE='+mode+'\n')
           PYPREFLIGHT
       - name: Collect official Taiwan market data
         env:
@@ -104,6 +193,7 @@ jobs:
           from datetime import date, datetime, timedelta, timezone
           from pathlib import Path
           expected=os.environ['EOD_EXPECTED_TRADE_DATE']
+          mode=os.environ.get('EOD_EXPECTED_DATE_MODE','exact' if expected else 'none')
           now=datetime.now(timezone(timedelta(hours=8)))
           radar=json.loads(Path('data/radar.json').read_text(encoding='utf-8'))
           universe=json.loads(Path('data/universe.json').read_text(encoding='utf-8'))
@@ -126,9 +216,12 @@ jobs:
           print(msg,flush=True)
           if os.environ.get('GITHUB_STEP_SUMMARY'):
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:f.write('\n### EOD target date\n\n```\n'+msg+'\n```\n')
-          if expected and (radar.get('asOf')!=expected or universe.get('asOf')!=expected or radar.get('mode')!='live'):
-              raise SystemExit('::error::Requested EOD date not collected/published locally; inspect Collect official Taiwan market data logs. No new snapshot will be committed by this run.')
-          if not expected and now.weekday()<5 and now.hour>=16 and (radar.get('asOf')!=target or universe.get('asOf')!=target):
+          day=radar.get('asOf')
+          if not isinstance(day,str) or date.fromisoformat(day).isoformat()!=day or day>now.date().isoformat() or universe.get('asOf')!=day or radar.get('mode')!='live':
+              raise SystemExit('::error::Invalid or inconsistent EOD snapshot; publication blocked.')
+          if expected and ((mode=='exact' and day!=expected) or (mode=='minimum' and day<expected)):
+              raise SystemExit('::error::Required EOD date not collected; no new snapshot committed. Check collection coverage.')
+          if mode!='exact' and now.weekday()<5 and now.hour>=16 and day!=now.date().isoformat():
               print('::warning::Current-date EOD is not confirmed. Check exchange holiday or collection logs; old data is NOT a current-day update.')
           PYDATE
       - name: Verify all strategy and data rules (required)

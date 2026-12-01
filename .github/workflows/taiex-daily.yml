@@ -22,6 +22,7 @@ on:
     - cron: '27 7 * * 1-5' # Taipei 15:27
     - cron: '37 8 * * 1-5' # 16:37
     - cron: '7 10 * * 1-5' # 18:07
+    - cron: '13 12 * * 1-5' # 20:13 additional independent retry
     - cron: '57 15 * * 1-5' # 23:57
     - cron: '57 0 * * 2-6' # 08:57 next morning
 permissions:
@@ -60,7 +61,9 @@ jobs:
           sys.path.insert(0,'scripts')
           import update_taiex_daily as src
           p=Path('data/taiex-daily.json')
-          today=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
+          now=dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+          # Do not fetch or publish a potentially unfinished current session before 14:00.
+          today=now.date() if now.hour>=14 else now.date()-dt.timedelta(days=1)
           def target():
               radar=json.loads(Path('data/radar.json').read_text(encoding='utf-8'))
               d=os.environ.get('EXPECTED_DATE','').strip() or radar['asOf']
@@ -77,12 +80,14 @@ jobs:
                   result[d]=b; last=d
               if len(bars)<45 or last!=obj['asOf']: raise ValueError('invalid history')
               return result
-          def update(old,minimum,fetcher=src.monthly):
+          def update(old,minimum,fetcher=src.monthly,*,refresh=False):
               try: rows=validated(old)
               except (ValueError,TypeError,KeyError): rows={}
               current=bool(rows and minimum in rows and max(rows)>=minimum)
               complete=bool(rows and len(rows)>=src.MIN_HISTORY and old.get('missingMonths')==[])
-              if current and complete:
+              # A scheduled refresh must actually query official data even when
+              # the OLD stock-radar date is already present in a complete index file.
+              if current and complete and not refresh:
                   return old
               if rows and not complete:
                   # Backfill even when the latest date is already present; never replace
@@ -97,7 +102,7 @@ jobs:
                       print('::warning::Historical index backfill incomplete; preserve verified history')
                   except (ValueError,TypeError,KeyError,RuntimeError) as exc:
                       print('::warning::Historical index backfill unavailable: '+str(exc)[:120])
-                  if current:return old
+                  if current and not refresh:return old
               if not rows:
                   full=src.produce(today=today,fetcher=fetcher); rows=validated(full); old=full
               else:
@@ -111,11 +116,19 @@ jobs:
                           new=[d,*ohlc,v]
                           rows[d]=src.preserve_verified_overlap({d:prior} if prior else {},{d:new})[d]
               if minimum not in rows: raise RuntimeError('Official index has no required stock date '+minimum+'; old data preserved')
-              out=dict(old); out.update(bars=[rows[d] for d in sorted(rows)[-src.HISTORY_LIMIT:]],asOf=max(rows),generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'))
+              ordered=[rows[d] for d in sorted(rows)[-src.HISTORY_LIMIT:]]
+              # A holiday or an unchanged official response is not a new snapshot.
+              if ordered==old.get('bars') and max(rows)==old.get('asOf'):
+                  return old
+              out=dict(old); out.update(bars=ordered,asOf=max(rows),generatedAt=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'))
               validated(out); return out
           def main():
               old=json.loads(p.read_text(encoding='utf-8')) if p.exists() else {}
-              minimum=target(); obj=update(old,minimum); rows=validated(obj)
+              minimum=target()
+              refresh=os.environ.get('GITHUB_EVENT_NAME') in ('schedule','workflow_dispatch','push')
+              obj=update(old,minimum,refresh=refresh); rows=validated(obj)
+              if refresh and now.weekday()<5 and now.hour>=15 and obj['asOf']!=now.date().isoformat():
+                  print('::warning::Official index does not yet confirm today; retained actual date '+obj['asOf']+' (holiday or delayed/unavailable data)',flush=True)
               if minimum not in rows: raise ValueError('required index date missing')
               if obj!=old:
                   p.parent.mkdir(parents=True,exist_ok=True); tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(obj,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8');tmp.replace(p)
