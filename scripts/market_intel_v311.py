@@ -535,15 +535,30 @@ def build(target, fetch=fetch_json, fetch_text=fetch_csv_text, text_fetch=None):
         except Exception as ex:
             LOG.warning('usVix skipped: %s',str(ex)[:150]);out['sources']['usVix']={'status':'error'};out['coverage']['usVix']=False
     else:out['sources']['usVix']={'status':'not_checked'};out['coverage']['usVix']=False
-    if out['margin']:
-        balances=[v['marginLots'] for v in out['margin'].values() if v.get('date')==target and number(v.get('marginLots')) is not None]
-        prev=[v['marginPreviousLots'] for v in out['margin'].values() if v.get('date')==target and number(v.get('marginPreviousLots')) is not None]
-        if balances and len(balances)==len(prev):
-            out['marginCoverage']={'date':target,'market':'上市','source':'TWSE MI_MARGN 個股小計（非上市全市場正式餘額）',
-              'matchedStocks':len(balances),'marginLotsSubtotal':round(sum(balances),3),
-              'marginPreviousLotsSubtotal':round(sum(prev),3),'marginDeltaLotsSubtotal':round(sum(balances)-sum(prev),3),
-              'provisional':True}
+    refresh_margin_coverage(out)
     return out
+
+def valid_margin_record(code, record, target, sources):
+    if not isinstance(code,str) or not isinstance(record,dict) or record.get('date')!=target:return False
+    market=code.split('-',1)[0]
+    config={'上市':('twse_margin','TWSE MI_MARGN'),'上櫃':('tpex_margin','TPEx margin_bal_result (official HTML)')}.get(market)
+    if not config or sources.get(config[0],{}).get('status') not in ('ok','retained') or record.get('source')!=config[1]:return False
+    for prefix in ('margin','short'):
+        b,p,d=[number(record.get(prefix+suffix)) for suffix in ('Lots','PreviousLots','DeltaLots')]
+        if any(v is None or not v.is_integer() or abs(v)>9007199254740991 for v in (b,p,d)) or b<0 or p<0 or b-p!=d:return False
+    return True
+
+
+def refresh_margin_coverage(out):
+    # This field explicitly represents listed securities only, not the combined markets.
+    out.pop('marginCoverage',None)
+    target=out['asOf']
+    rows=[v for k,v in out.get('margin',{}).items() if k.startswith('上市-') and valid_margin_record(k,v,target,out.get('sources',{}))]
+    if rows:
+        bal=sum(int(number(v['marginLots'])) for v in rows)
+        prev=sum(int(number(v['marginPreviousLots'])) for v in rows)
+        out['marginCoverage']={'date':target,'market':'上市','source':'TWSE MI_MARGN 個股小計（非上市全市場正式餘額）','matchedStocks':len(rows),'marginLotsSubtotal':bal,'marginPreviousLotsSubtotal':prev,'marginDeltaLotsSubtotal':bal-prev,'provisional':True}
+
 
 def verified_trading_days(target, path=ROOT / 'data' / 'universe.json'):
     """Cross-check days against the real OHLCV calendar, not arbitrary snapshot count.
@@ -593,36 +608,41 @@ def save(out, path=DEST):
                 if old.get('marginCoverage') and not out.get('marginCoverage'):
                     out['marginCoverage']=old['marginCoverage']
         except (ValueError,OSError,TypeError):pass
-    # Historical margin is a separate official-EOD time series. Incomplete past days
-    # never become artificial zeros, and 5/20-day changes require 6/21 actual records.
+    # Recompute after same-day retention, and discard stale derived fields before checking history.
+    refresh_margin_coverage(out)
+    target=out['asOf']
+    def balances(snapshot, day):
+        return {k:int(number(v['marginLots'])) for k,v in snapshot.get('margin',{}).items()
+                if valid_margin_record(k,v,day,snapshot.get('sources',{}))}
     history={}
     if 'old' in locals() and isinstance(old,dict):
         prior=old.get('marginHistory')
         if isinstance(prior,dict):
-            history={k:v for k,v in prior.items() if date_iso(k)==k and isinstance(v,dict)}
-        if old.get('asOf') and old.get('margin') and isinstance(old['margin'],dict):
-            previous_day=old['asOf']
-            if date_iso(previous_day)==previous_day:
-                history.setdefault(previous_day,{k:int(v['marginLots']) for k,v in old['margin'].items()
-                    if isinstance(v,dict) and v.get('date')==previous_day and number(v.get('marginLots')) is not None})
-    if out.get('margin'):
-        history[out['asOf']]={k:int(v['marginLots']) for k,v in out['margin'].items()
-            if isinstance(v,dict) and v.get('date')==out['asOf'] and number(v.get('marginLots')) is not None}
+            for k,v in prior.items():
+                if date_iso(k)!=k or k>target or not isinstance(v,dict):continue
+                history[k]={code:int(n) for code,value in v.items() if (n:=number(value)) is not None and n.is_integer() and 0<=n<=9007199254740991}
+        previous_day=old.get('asOf')
+        if date_iso(previous_day)==previous_day and previous_day and previous_day<=target:
+            prev=balances(old,previous_day)
+            if prev:history.setdefault(previous_day,prev)
+    # A retained historic same-day entry is not evidence for a missing current source.
+    current=balances(out,target)
+    history.pop(target,None)
+    if current:history[target]=current
     history={k:history[k] for k in sorted(history)[-30:]}
     out['marginHistory']=history
-    trading_days=verified_trading_days(out['asOf'])
-    if out['asOf'] in trading_days:
-        day_index=trading_days.index(out['asOf'])
-        for code,record in out.get('margin',{}).items():
-            if not isinstance(record,dict) or record.get('date')!=out['asOf']:continue
-            for days in (5,20):
-                # Missing any real trading day invalidates the comparison.
-                if day_index<days:continue
-                expected=trading_days[day_index-days:day_index+1]
-                if any(day not in history or code not in history[day] for day in expected):continue
-                past=number(history[expected[0]].get(code));cur=number(record.get('marginLots'))
-                if past is not None and cur is not None:
-                    record[f'margin{days}DayDeltaLots']=round(cur-past,1)
+    trading_days=verified_trading_days(target)
+    for code,record in out.get('margin',{}).items():
+        if not isinstance(record,dict):continue
+        for days in (5,20):
+            field=f'margin{days}DayDeltaLots'
+            record.pop(field,None)
+            if code not in current or target not in trading_days:continue
+            day_index=trading_days.index(target)
+            if day_index<days:continue
+            expected=trading_days[day_index-days:day_index+1]
+            if any(code not in history.get(day,{}) for day in expected):continue
+            record[field]=current[code]-history[expected[0]][code]
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf8');tmp.replace(path)
     return True
 
