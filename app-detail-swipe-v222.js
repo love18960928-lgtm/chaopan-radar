@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R235-20261202-single-card */
+/* CHAOPAN_RADAR_BUILD: R236-20261202-single-card */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6642,8 +6642,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R235-20261202-single-card';
- const BUILD_LABEL='r235 · 單張縮放候選';
+ const BUILD_ID='R236-20261202-single-card';
+ const BUILD_LABEL='r236 · 單張縮放候選';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
@@ -6722,16 +6722,16 @@ function r235Mount(){
  const stage=document.createElement('div'),canvas=document.createElement('div'),content=document.createElement('div');
  stage.className='r235-viewport';canvas.className='r235-canvas';content.className='r235-content '+(etf?'r235-etf':'r235-stock');
  for(const child of [...root.children])content.append(child);canvas.append(content);stage.append(canvas);
- const tools=document.createElement('div');tools.className='r235-tools';tools.innerHTML='<button type="button" data-z="fit">全圖</button><button type="button" data-z="out" aria-label="縮小">−</button><button type="button" data-z="in" aria-label="放大">＋</button><span>雙指縮放</span>';root.append(tools,stage);
+ const tools=document.createElement('div');tools.className='r235-tools';tools.innerHTML='<button type="button" data-z="fit">全圖</button><button type="button" data-z="out" aria-label="縮小">−</button><button type="button" data-z="in" aria-label="放大">＋</button><span>雙指縮放・放大後四向拖曳</span>';root.append(tools,stage);
  let scale=0,x=0,y=0,fit=0,points=new Map(),gesture=null,moved=false,blockUntil=0;
  const paint=()=>{const p=r235ClampPan(x,y,scale,stage.clientWidth,stage.clientHeight);x=p.x;y=p.y;canvas.style.transform=`translate(${x}px,${y}px) scale(${scale})`;};
  const resize=()=>{if(!stage.isConnected||!stage.clientWidth||!stage.clientHeight)return;const old=fit;fit=Math.min(stage.clientWidth/R235_W,stage.clientHeight/R235_H);const atFit=!scale||Math.abs(scale-old)<.0001;scale=atFit?fit:Math.max(fit,Math.min(fit*6,scale));const height=content.scrollHeight;const inner=Math.min(900/content.offsetWidth,(R235_H-20)/Math.max(1,height));content.style.transform=`translateX(${(900-content.offsetWidth*inner)/2}px) scale(${inner})`;paint();};
  const zoom=(target,cx=stage.clientWidth/2,cy=stage.clientHeight/2)=>{if(!fit||!scale)return;const k=Math.max(fit,Math.min(fit*6,target)),p=r235ZoomAt(scale,x,y,k,cx,cy);x=p.x;y=p.y;scale=k;paint();};
  const local=e=>{const r=stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
  const interactive=e=>!!e.target.closest('input,select,textarea,button,summary,a,[contenteditable]');
- const start=e=>{if(document.documentElement.classList.contains('chaopan-chart-expanded'))return;if(interactive(e)&&e.pointerType!=='touch')return;points.set(e.pointerId,local(e));if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};moved=true;for(const id of points.keys())try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===1){gesture=interactive(e)?null:{pan:local(e)};moved=false;}};
+ const start=e=>{if(document.documentElement.classList.contains('chaopan-chart-expanded'))return;if(interactive(e)&&e.pointerType!=='touch')return;points.set(e.pointerId,local(e));if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};moved=true;for(const id of points.keys())try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===1){gesture=e.target.closest('input,select,textarea,[contenteditable]')?null:{pan:local(e)};moved=false;}};
  const move=e=>{if(!points.has(e.pointerId)||document.documentElement.classList.contains('chaopan-chart-expanded'))return;points.set(e.pointerId,local(e));if(points.size===2&&gesture?.d){const [a,b]=points.values(),d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;if(d>0){zoom(scale*d/gesture.d,gesture.cx,gesture.cy);x+=cx-gesture.cx;y+=cy-gesture.cy;paint();gesture={d,cx,cy};}e.preventDefault();moved=true;}else if(points.size===1&&gesture?.pan&&scale>fit+.0001){const p=local(e),dx=p.x-gesture.pan.x,dy=p.y-gesture.pan.y;if(moved||Math.hypot(dx,dy)>3){x+=dx;y+=dy;paint();gesture={pan:p};moved=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();}}};
- const end=e=>{if(moved)blockUntil=Date.now()+350;points.delete(e.pointerId);gesture=null;if(!points.size)moved=false;};
+ const end=e=>{if(!points.has(e.pointerId))return;if(moved)blockUntil=Date.now()+350;points.delete(e.pointerId);gesture=null;if(points.size===1){const [id,p]=points.entries().next().value;gesture={pan:p};if(moved)try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}else if(!points.size)moved=false;};
  stage.addEventListener('pointerdown',start);stage.addEventListener('pointermove',move,{passive:false});stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('lostpointercapture',end);stage.addEventListener('pointerleave',e=>{if(!stage.hasPointerCapture(e.pointerId))end(e);});
  stage.addEventListener('click',e=>{if(Date.now()<blockUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  // Prevent the legacy K-line gesture handler from stealing a dashboard pinch.
