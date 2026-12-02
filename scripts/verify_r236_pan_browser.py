@@ -15,7 +15,9 @@ if __name__ == '__main__':
             cdp=page.context.new_cdp_session(page)
             def touch(t,pts):
                 cdp.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':x,'y':y,'id':i} for i,x,y in pts]})
-            def pos():return page.locator('.r235-canvas').evaluate('(el)=>{const m=new DOMMatrix(getComputedStyle(el).transform);return [m.e,m.f,m.a]}')
+            def pos():
+                page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+                return page.locator('.r235-canvas').evaluate('(el)=>{const m=new DOMMatrix(getComputedStyle(el).transform);return [m.e,m.f,m.a]}')
             orig=pos();touch('touchStart',[(1,cx-35,cy),(2,cx+35,cy)]);touch('touchMove',[(1,cx-120,cy),(2,cx+120,cy)]);z=pos();assert z[2]>orig[2]*2,(orig,z)
             touch('touchMove',[(1,cx-120,cy)]);p=pos();touch('touchMove',[(1,cx-80,cy+40)]);q=pos();assert q[0]>p[0]+10 and q[1]>p[1]+10,(p,q)
             touch('touchMove',[(1,cx-115,cy-10)]);v=pos();assert v[0]<q[0]-10 and v[1]<q[1]-10,(q,v);touch('touchEnd',[])
