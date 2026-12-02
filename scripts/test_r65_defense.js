@@ -1,10 +1,13 @@
-// r65 static checks (runtime scenarios require complete app harness)
-const fs=require('fs'),assert=require('assert');
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const s=fs.readFileSync(require('path').join(__dirname,'../app-detail-swipe-v222.js'),'utf8');
-assert(s.includes('function defensiveEarlyWarning(c)'));
-assert(s.includes('bars.length<26'));
-assert(s.includes("stage:'zero'"));
-assert(s.includes("stage:'first'"));
-assert(s.includes("stage:'second'"));
-assert(s.includes('esc(defensiveEarlyWarning(c).text)'));
-console.log('r65 static checks: 6 passed');
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(s,ctx);
+const bars=Array.from({length:30},(_,i)=>{const x=100+i*.5;return [new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),x,x+1,x-1,x,1000]});
+bars[29]=[bars[29][0],113,114,108,109,1000];
+const c={bars,date:bars.at(-1)[0],close:109,assetType:'stock'},data={ok:true,fresh:true};
+assert.match(ctx.r232DefenseNotice(c,data),/待核對/);
+ctx.sessions=bars.map(b=>b[0]);vm.runInContext('r214Sessions={dates:sessions}',ctx);
+assert.equal(ctx.defensiveEarlyWarning(c).stage,'first');assert.match(ctx.r232DefenseNotice(c,data),/第一根轉弱/);
+assert.equal(ctx.r232DefenseNotice(c,{...data,fresh:false}),'');assert.equal(ctx.r232DefenseNotice(c,{...data,ok:false}),'');assert.equal(ctx.r232DefenseNotice({...c,assetType:'ETF'},data),'');
+assert.match(s,/\$\{r232DefenseNotice\(c,data\)\}/);
+assert.match(ctx.r232DefenseNotice({...c,close:110},data),/待核對/);
+console.log('r65: 8 defense notice assertions passed');
