@@ -427,6 +427,7 @@ def sanitize_retained_stocks(old,out,target):
         out.setdefault('sources',{})['legacy_dealer_quarantine']={
             'status':'rejected','reason':'舊版上市自營商整批零值，疑似誤抓外資自營商欄位'}
     for key,val in old_stocks.items():
+        if not isinstance(val,dict) or val.get('date')!=target:continue
         if key.startswith('上市-') and suspect and key not in out.get('stocks',{}):continue
         out.setdefault('stocks',{}).setdefault(key,val)
 
@@ -577,8 +578,22 @@ def verified_trading_days(target, path=ROOT / 'data' / 'universe.json'):
     except (OSError,ValueError,TypeError,IndexError):return []
 
 
+def same_session_record(record,target):
+    return isinstance(record,dict) and record.get('date')==target
+
+
+def retained_index_valid(key,record,target):
+    if key!='usVix':return same_session_record(record,target)
+    # US market has its own trading date; preserve its explicit date and age rule.
+    try:
+        age=(dt.date.fromisoformat(target)-dt.date.fromisoformat(record['date'])).days
+        value=number(record.get('close'))
+        return 0<=age<=5 and value is not None and 0<value<200
+    except (ValueError,TypeError,KeyError,AttributeError):return False
+
+
 def save(out, path=DEST):
-    if not out['stocks'] and not out['indices'] and not out['institutional'] and not out.get('margin'):
+    if not any(out.get(k) for k in ('stocks','indices','institutional','margin','marginMarket','derivatives')):
         LOG.warning('No verified source passed; retaining existing JSON.');return False
     path.parent.mkdir(parents=True,exist_ok=True)
     if path.is_file():
@@ -589,24 +604,47 @@ def save(out, path=DEST):
             # Never regress a same-day source from available to missing because an
             # endpoint briefly times out on a scheduled retry.
             if old.get('asOf')==out['asOf']:
-                for key,value in old.get('indices',{}).items():out['indices'].setdefault(key,value)
-                for key,value in old.get('institutional',{}).items():out['institutional'].setdefault(key,value)
+                target=out['asOf']
+                for key,value in old.get('indices',{}).items():
+                    if retained_index_valid(key,value,target):out['indices'].setdefault(key,value)
+                for key,value in old.get('institutional',{}).items():
+                    if same_session_record(value,target):out['institutional'].setdefault(key,value)
                 sanitize_retained_stocks(old,out,out['asOf'])
-                for key,value in old.get('margin',{}).items():out.setdefault('margin',{}).setdefault(key,value)
+                for key,value in old.get('margin',{}).items():
+                    if valid_margin_record(key,value,target,old.get('sources',{})):
+                        out.setdefault('margin',{}).setdefault(key,value)
+                if same_session_record(old.get('marginMarket'),target) and not out.get('marginMarket'):
+                    out['marginMarket']=old['marginMarket']
+                for key,value in (old.get('derivatives') or {}).items():
+                    if same_session_record(value,target):out.setdefault('derivatives',{}).setdefault(key,value)
+                # A retained status must have corresponding usable, dated content.
+                available={
+                    'taiex':bool(out['indices'].get('taiex')), 'otc':bool(out['indices'].get('otc')),
+                    'tx':bool(out['indices'].get('taifex')), 'usVix':bool(out['indices'].get('usVix')),
+                    'twse_bfi':bool(out['institutional'].get('listed')),
+                    'twse_t86':sum(k.startswith('上市-') for k in out['stocks']),
+                    'tpex':sum(k.startswith('上櫃-') for k in out['stocks']),
+                    'twse_margin':sum(k.startswith('上市-') for k in out.get('margin',{})),
+                    'tpex_margin':sum(k.startswith('上櫃-') for k in out.get('margin',{})),
+                    'twse_margin_total':bool(out.get('marginMarket')),
+                    'taifex_foreign_tx':bool(out.get('derivatives',{}).get('foreignTxOI')),
+                }
                 for key,value in old.get('sources',{}).items():
                     if key == 'twse_t86' and out['sources'].get('legacy_dealer_quarantine'):
                         continue  # never certify a formerly misparsed all-zero dealer cohort
+                    if key in available and not available[key]:continue
                     if value.get('status') in ('ok','retained') and out.setdefault('sources',{}).get(key,{}).get('status') not in ('ok','retained'):
                         out['sources'][key]={**value,'status':'retained'}
                 if out['sources'].get('legacy_dealer_quarantine') and sum(k.startswith('上市-') for k in out.get('stocks',{}))<100:
                     out['sources']['twse_t86']={'status':'rejected','reason':'舊版上市自營商欄位混淆；等待正式重新核對'}
                     out.setdefault('coverage',{})['twse_t86']=0
                 for key,value in old.get('coverage',{}).items():
+                    if key in available:continue
                     if not out.setdefault('coverage',{}).get(key):out['coverage'][key]=value
-                for optional in ('marginMarket','derivatives'):
-                    if old.get(optional) and not out.get(optional):out[optional]=old[optional]
-                if old.get('marginCoverage') and not out.get('marginCoverage'):
-                    out['marginCoverage']=old['marginCoverage']
+                for key,value in available.items():
+                    if out.get('sources',{}).get(key,{}).get('status') in ('ok','retained'):
+                        out.setdefault('coverage',{})[key]=value
+                    elif key in out.get('coverage',{}):out['coverage'][key]=0 if type(value) is int else False
         except (ValueError,OSError,TypeError):pass
     # Recompute after same-day retention, and discard stale derived fields before checking history.
     refresh_margin_coverage(out)
