@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'app-detail-swipe-v222.js'),'utf8');
+const storage=new Map(),stub={readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}};
+const c={console,document:stub,navigator:{},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout(){},clearTimeout(){},Intl};c.window=c;c.addEventListener=()=>{};vm.createContext(c);vm.runInContext(src,c);
+const run=s=>vm.runInContext(s,c),test=(n,f)=>{f();console.log('PASS',n);count++};let count=0;
+const z={fee:0,tax:0};
+test('same shares round trip lowers economic cost, not historical sale loss',()=>{const a=c.r233Swing(120,200,110,90,100,z);assert.equal(a.realized,-1000);assert.equal(a.savings,2000);assert.equal(a.effective,110);assert.equal(a.remaining,100)});
+test('sell and repurchase fees and sell tax applied once',()=>{const a=c.r233Swing(120,200,110,90,100,{fee:.1,tax:.3});assert.equal(a.proceeds,10956);assert.equal(a.realized,-1044);assert.equal(a.buy,9009);assert.equal(a.savings,1947);assert.equal(a.effective,110.265)});
+test('buy higher produces a negative spread',()=>assert.equal(c.r233Swing(120,200,110,130,100,z).savings,-2000));
+test('blank repurchase still shows realized scenario',()=>{const a=c.r233Swing(120,200,110,'',100,z);assert.equal(a.realized,-1000);assert.equal(a.savings,null);assert.equal(a.effective,null)});
+test('invalid quantity and cost rejected',()=>{for(const q of [0,201,1.5,-1])assert.equal(c.r233Swing(120,200,110,90,q,z),null);assert.equal(c.r233Swing(120,200,110,90,100,{...z,total:'bad'}),null)});
+test('exact broker cost overrides average and is proportionally allocated',()=>{const a=c.r233Swing(120,200,110,90,100,{...z,total:25000});assert.equal(a.realized,-1500);assert.equal(a.effective,115);assert.equal(a.breakEven,125)});
+test('invalid rate or price cannot become zero',()=>{assert.equal(c.r233Swing(120,200,110,90,100,{fee:'',tax:0}),null);assert.equal(c.r233Swing(120,200,0,90,100,z),null)});
+test('cost panel remains linked and scenario only attached to stock',()=>{assert.equal((src.match(/\$\{r233SwingMarkup\(\)\}/g)||[]).length,1);assert.equal((src.match(/\$\{r233DefenseDetails\(/g)||[]).length,2);assert(src.includes('r233SwingRender(card,cost,qty,fees)'));assert(src.includes("['.r233-sell','.r233-buy','.r233-trim']"));assert(src.includes('KD／MACD 詳見交叉預判'));assert(src.includes('data.close/m.today-1'));});
+console.log(`${count}/${count} passed`);

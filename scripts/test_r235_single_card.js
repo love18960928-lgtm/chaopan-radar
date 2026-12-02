@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const src=fs.readFileSync(path.resolve(__dirname,'../app-detail-swipe-v222.js'),'utf8'),css=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return[]},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(src,ctx);
+const c={market:'上市',close:3925,date:'2026-12-02'},d={ok:true,fresh:true};let count=0;
+const test=(name,f)=>{f();console.log('PASS',name);count++};
+test('legal Taiwan tick limit for 3925',()=>{const x=ctx.r235OpeningModel(c,d,4300,'');assert.equal(x.limit.up,4315);assert.equal(x.limit.down,3535);assert.equal(x.up,null);assert.equal(x.warn,4255);assert.equal(x.risk,4210)});
+test('rising hypothetical high raises defense, within limits',()=>{const a=ctx.r235OpeningModel(c,d,4000,4000),b=ctx.r235OpeningModel(c,d,4000,4200);assert(b.warn>a.warn);assert(b.risk>a.risk);assert(b.up<=b.limit.up)});
+test('no impossible quote or stale data',()=>{for(const [o,h] of [[4350,''],[4301,''],[4300,4295],[4300,4320],['','']])assert.equal(ctx.r235OpeningModel(c,d,o,h),null);assert.equal(ctx.r235OpeningModel(c,{...d,fresh:false},4300,''),null);assert.equal(ctx.r235OpeningModel({...c,possiblePriceAdjustment:true},d,4300,''),null);});
+test('same ratio and centered fit',()=>{const p=ctx.r235ClampPan(150,150,.4,400,800);assert.equal(p.x,16);assert(Math.abs(p.y-70.4)<1e-6)});
+test('panning bounded after zoom',()=>{const p=ctx.r235ClampPan(-9999,9999,1,400,800);assert.equal(p.x,-520);assert.equal(p.y,0)});
+test('pinch anchor stays at same world point',()=>{const p=ctx.r235ZoomAt(.5,10,20,1,120,140);assert.equal(p.x,-100);assert.equal(p.y,-100)});
+test('both card types use single viewport without native scroll',()=>{assert(src.includes("page.classList.contains('r182-etf')"));assert(css.includes('width:920px;height:1648px'));assert(css.includes('overflow:clip;touch-action:none'));assert(src.includes("sheet.classList.contains('r235-sheet')||!state.detail"));});
+test('original pattern and chart DOM retained, no cloning',()=>{assert(src.includes('for(const el of patterns)p.append(el)'));assert(src.includes('for(const child of [...root.children])content.append(child)'));assert(src.includes('r233DefenseDetails'));assert(src.includes('r195EtfExtra(r,m)'));});
+console.log(`${count}/${count} passed`);
