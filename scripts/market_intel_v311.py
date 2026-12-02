@@ -143,7 +143,7 @@ def twse_fmtqik(payload,target):
 
 def twse_bfi(payload,target):
     """Official cash net-buy totals: per row NTD, convert to NTD 100m (億元)."""
-    if not isinstance(payload,dict) or payload.get('stat') not in (None,'OK') or date_iso(payload.get('date') or payload.get('title'))!=target:
+    if not isinstance(payload,dict) or payload.get('stat') not in (None,'OK') or (report_date(payload.get('date')) or report_date(payload.get('title')))!=target:
         return None
     fields=payload.get('fields') or []
     name_idx=next((j for j,f in enumerate(fields) if '單位名稱' in str(f)),None)
@@ -646,12 +646,39 @@ def save(out, path=DEST):
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(out,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf8');tmp.replace(path)
     return True
 
+def supplement_taiex_from_daily(out, path=ROOT / 'data' / 'taiex-daily.json'):
+    """Use the independent verified TWSE daily series only for the exact target date."""
+    if out.get('indices', {}).get('taiex'): return False
+    try:
+        raw=json.loads(path.read_text(encoding='utf-8'))
+        if raw.get('schema')!='chaopan-taiex-daily-v1' or raw.get('source') not in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST'): return False
+        bars=raw['bars']; last=''; closes={}
+        if len(bars)<45: return False
+        for b in bars:
+            d,o,h,l,c,v=b
+            if date_iso(d)!=d or d<=last: return False
+            if any(isinstance(x,bool) or not isinstance(x,(int,float)) or number(x) is None or x<=0 for x in (o,h,l,c)): return False
+            if h<max(o,c) or l>min(o,c) or h<l: return False
+            if v is not None and (isinstance(v,bool) or not isinstance(v,(int,float)) or number(v) is None or v<0): return False
+            if closes and abs(c/next(reversed(closes.values()))-1)>.35: return False
+            closes[d]=c;last=d
+        if raw.get('asOf')!=last: return False
+        target=out['asOf']; days=list(closes)
+        if target not in closes or days.index(target)<1: return False
+        c=closes[target]; prior=closes[days[days.index(target)-1]]; change=round(c-prior,2)
+        out.setdefault('indices',{})['taiex']={'date':target,'close':c,'change':change,'pct':round(change/prior*100,2),'source':raw['source']}
+        sources=out.setdefault('sources',{});sources['taiex_primary']=sources.get('taiex',{'status':'not_checked'});sources['taiex']={'status':'ok','detail':'獨立官方日K同日備援'}
+        out.setdefault('coverage',{})['taiex']=True
+        return True
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError): return False
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--as-of',required=True);ap.add_argument('--out',type=Path,default=DEST)
     args=ap.parse_args();date=date_iso(args.as_of)
     if not date or date!=args.as_of:ap.error('Require ISO date YYYY-MM-DD')
     logging.basicConfig(level=logging.INFO,format='%(levelname)s %(message)s')
     result=build(date)
+    supplement_taiex_from_daily(result)
     LOG.info('Source coverage: %s',json.dumps(result['coverage'],ensure_ascii=False))
     saved=save(result,args.out)
     if not saved:LOG.warning('Ancillary feed unavailable; base scanner remains operational')
