@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R236-20261202-single-card */
+/* CHAOPAN_RADAR_BUILD: R237-20261202-single-card */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6642,8 +6642,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R236-20261202-single-card';
- const BUILD_LABEL='r236 · 單張縮放候選';
+ const BUILD_ID='R237-20261202-single-card';
+ const BUILD_LABEL='r237 · 滑動優化候選';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
@@ -6724,22 +6724,27 @@ function r235Mount(){
  for(const child of [...root.children])content.append(child);canvas.append(content);stage.append(canvas);
  const tools=document.createElement('div');tools.className='r235-tools';tools.innerHTML='<button type="button" data-z="fit">全圖</button><button type="button" data-z="out" aria-label="縮小">−</button><button type="button" data-z="in" aria-label="放大">＋</button><span>雙指縮放・放大後四向拖曳</span>';root.append(tools,stage);
  let scale=0,x=0,y=0,fit=0,points=new Map(),gesture=null,moved=false,blockUntil=0;
- const paint=()=>{const p=r235ClampPan(x,y,scale,stage.clientWidth,stage.clientHeight);x=p.x;y=p.y;canvas.style.transform=`translate(${x}px,${y}px) scale(${scale})`;};
- const resize=()=>{if(!stage.isConnected||!stage.clientWidth||!stage.clientHeight)return;const old=fit;fit=Math.min(stage.clientWidth/R235_W,stage.clientHeight/R235_H);const atFit=!scale||Math.abs(scale-old)<.0001;scale=atFit?fit:Math.max(fit,Math.min(fit*6,scale));const height=content.scrollHeight;const inner=Math.min(900/content.offsetWidth,(R235_H-20)/Math.max(1,height));content.style.transform=`translateX(${(900-content.offsetWidth*inner)/2}px) scale(${inner})`;paint();};
- const zoom=(target,cx=stage.clientWidth/2,cy=stage.clientHeight/2)=>{if(!fit||!scale)return;const k=Math.max(fit,Math.min(fit*6,target)),p=r235ZoomAt(scale,x,y,k,cx,cy);x=p.x;y=p.y;scale=k;paint();};
- const local=e=>{const r=stage.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+ // R237: cache viewport geometry; only the compositor transform changes during drag.
+ let width=0,height=0,left=0,top=0,frame=0,resizeFrame=0,lastTransform='',lastInner='';
+ const clamp=()=>{const p=r235ClampPan(x,y,scale,width,height);x=p.x;y=p.y;};
+ const paint=()=>{clamp();if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(!stage.isConnected)return;const t=`translate3d(${x}px,${y}px,0) scale(${scale})`;if(t!==lastTransform){canvas.style.transform=t;lastTransform=t;}});};
+ const geometry=()=>{const r=stage.getBoundingClientRect();left=r.left;top=r.top;};
+ const resize=()=>{resizeFrame=0;if(!stage.isConnected)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;const old=fit;width=w;height=h;geometry();fit=Math.min(w/R235_W,h/R235_H);const atFit=!scale||Math.abs(scale-old)<.0001;scale=atFit?fit:Math.max(fit,Math.min(fit*6,scale));const cw=content.offsetWidth,ch=content.scrollHeight;const inner=Math.min(900/cw,(R235_H-20)/Math.max(1,ch));const t=`translateX(${(900-cw*inner)/2}px) scale(${inner})`;if(t!==lastInner){content.style.transform=t;lastInner=t;}paint();};
+ const scheduleResize=()=>{if(!resizeFrame)resizeFrame=requestAnimationFrame(resize);};
+ const zoom=(target,cx=width/2,cy=height/2)=>{if(!fit||!scale)return;const k=Math.max(fit,Math.min(fit*6,target)),p=r235ZoomAt(scale,x,y,k,cx,cy);x=p.x;y=p.y;scale=k;paint();};
+ const local=e=>({x:e.clientX-left,y:e.clientY-top});
  const interactive=e=>!!e.target.closest('input,select,textarea,button,summary,a,[contenteditable]');
- const start=e=>{if(document.documentElement.classList.contains('chaopan-chart-expanded'))return;if(interactive(e)&&e.pointerType!=='touch')return;points.set(e.pointerId,local(e));if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};moved=true;for(const id of points.keys())try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===1){gesture=e.target.closest('input,select,textarea,[contenteditable]')?null:{pan:local(e)};moved=false;}};
- const move=e=>{if(!points.has(e.pointerId)||document.documentElement.classList.contains('chaopan-chart-expanded'))return;points.set(e.pointerId,local(e));if(points.size===2&&gesture?.d){const [a,b]=points.values(),d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;if(d>0){zoom(scale*d/gesture.d,gesture.cx,gesture.cy);x+=cx-gesture.cx;y+=cy-gesture.cy;paint();gesture={d,cx,cy};}e.preventDefault();moved=true;}else if(points.size===1&&gesture?.pan&&scale>fit+.0001){const p=local(e),dx=p.x-gesture.pan.x,dy=p.y-gesture.pan.y;if(moved||Math.hypot(dx,dy)>3){x+=dx;y+=dy;paint();gesture={pan:p};moved=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();}}};
+ const start=e=>{if(document.documentElement.classList.contains('chaopan-chart-expanded'))return;if(interactive(e)&&e.pointerType!=='touch')return;if(!points.size){geometry();blockUntil=0;}points.set(e.pointerId,local(e));if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};moved=true;for(const id of points.keys())try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===1){gesture=e.target.closest('input,select,textarea,[contenteditable]')?null:{pan:local(e)};moved=false;}};
+ const move=e=>{if(!points.has(e.pointerId)||document.documentElement.classList.contains('chaopan-chart-expanded'))return;const p=local(e);points.set(e.pointerId,p);if(points.size===2&&gesture?.d){const [a,b]=points.values(),d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;if(d>0&&scale&&fit){const k=Math.max(fit,Math.min(fit*6,scale*d/gesture.d)),z=r235ZoomAt(scale,x,y,k,gesture.cx,gesture.cy);x=z.x+cx-gesture.cx;y=z.y+cy-gesture.cy;scale=k;paint();gesture={d,cx,cy};}e.preventDefault();e.stopPropagation();moved=true;}else if(points.size===1&&gesture?.pan&&scale>fit+.0001){const dx=p.x-gesture.pan.x,dy=p.y-gesture.pan.y;if(moved||Math.hypot(dx,dy)>2){x+=dx;y+=dy;paint();gesture={pan:p};if(!moved){try{stage.setPointerCapture(e.pointerId)}catch(_){}}moved=true;e.preventDefault();e.stopPropagation();}}};
  const end=e=>{if(!points.has(e.pointerId))return;if(moved)blockUntil=Date.now()+350;points.delete(e.pointerId);gesture=null;if(points.size===1){const [id,p]=points.entries().next().value;gesture={pan:p};if(moved)try{stage.setPointerCapture(id)}catch(_){}}else if(points.size===2){const [a,b]=points.values();gesture={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};}else if(!points.size)moved=false;};
- stage.addEventListener('pointerdown',start);stage.addEventListener('pointermove',move,{passive:false});stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('lostpointercapture',end);stage.addEventListener('pointerleave',e=>{if(!stage.hasPointerCapture(e.pointerId))end(e);});
+ stage.addEventListener('pointerdown',start);stage.addEventListener('pointermove',move,{capture:true,passive:false});stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);stage.addEventListener('lostpointercapture',end);stage.addEventListener('pointerleave',e=>{if(!stage.hasPointerCapture(e.pointerId))end(e);});
  stage.addEventListener('click',e=>{if(Date.now()<blockUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  // Prevent the legacy K-line gesture handler from stealing a dashboard pinch.
  for(const type of ['touchstart','touchmove','touchend'])stage.addEventListener(type,e=>{if(!document.documentElement.classList.contains('chaopan-chart-expanded')&&(e.touches.length>1||moved)){e.stopPropagation();if(e.cancelable)e.preventDefault();}},{capture:true,passive:false});
- stage.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();const p=local(e);zoom(scale*Math.exp(-e.deltaY*.005),p.x,p.y);}},{passive:false});
+ stage.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();geometry();const p=local(e);zoom(scale*Math.exp(-e.deltaY*.005),p.x,p.y);}},{passive:false});
  tools.addEventListener('click',e=>{const k=e.target.dataset.z;if(k==='fit'){scale=fit;x=y=0;paint();}else if(k)zoom(scale*(k==='in'?1.4:1/1.4));});
- const ro=new ResizeObserver(resize);ro.observe(stage);ro.observe(content);const mo=new MutationObserver(resize);mo.observe(content,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
- r235View={disconnect(){ro.disconnect();mo.disconnect();}};requestAnimationFrame(resize);
+ const ro=new ResizeObserver(scheduleResize);ro.observe(stage);ro.observe(content);const mo=new MutationObserver(scheduleResize);mo.observe(content,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+ r235View={disconnect(){ro.disconnect();mo.disconnect();if(frame)cancelAnimationFrame(frame);if(resizeFrame)cancelAnimationFrame(resizeFrame);}};scheduleResize();
 }
 function r235Observe(){const root=document.querySelector('#modalContent');if(!root)return;new MutationObserver(()=>r235Mount()).observe(root,{childList:true});r235Mount();}
 if(typeof ResizeObserver!=='undefined'&&typeof MutationObserver!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',r235Observe);else r235Observe();}
