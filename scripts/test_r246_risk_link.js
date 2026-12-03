@@ -1,0 +1,22 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const src=fs.readFileSync(path.join(__dirname,'../app-detail-swipe-v222.js'),'utf8');const c={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};c.window=c;c.addEventListener=()=>{};vm.createContext(c);vm.runInContext(src,c);
+const dates=Array.from({length:32},(_,i)=>new Date(Date.UTC(2026,9,i+1)).toISOString().slice(0,10));
+c.dates=dates;vm.runInContext('r214Sessions={dates}',c);
+const base=dates.slice(0,-1).map(d=>[d,100,102,98,100,1000]);
+const mk=(last,fields={})=>({code:'TEST',market:'上市',date:dates.at(-1),close:last[3],lots:last[4],bars:[...base,[dates.at(-1),...last]],...fields});
+const data={ok:true,fresh:true},vol={ok:true,gapFailure:false},plan={valid:true,shares:0,title:'偏多續抱'},net={net:-100};
+let count=0;function t(name,fn){fn();count++;console.log('PASS',name)}
+const mode=(row,n=net,v=vol)=>c.r234AdaptiveMode(data,plan,v,n,null,c.r246HoldingRisk(row,data));
+t('heavy upper shadow blocks bullish holding despite no reduction in original plan',()=>{const row=mk([102,112,97,99,2000]),a=c.r246HoldingRisk(row,data);assert.equal(a.status,'risk');assert(a.reasons.some(x=>x.includes('放量長上影')));assert(mode(row).title.includes('反彈減碼'));assert(mode(row,{net:100}).title.includes('獲利保護'));assert.equal(plan.shares,0)});
+t('heavy red low close reaches card',()=>{const row=mk([101,103,92,93,2000]);assert(c.r246HoldingRisk(row,data).signals.includes('distribution_suspected'));assert(mode(row).title.includes('風險警戒'))});
+t('single less severe shadow with gain remains watch not confirmed sell',()=>{const row=mk([100,111,98,103,1600]);const a=c.r246HoldingRisk(row,data);assert.equal(a.status,'watch');assert(a.sellWarning);assert(mode(row,{net:100}).title.includes('獲利保護'));assert(mode(row,{net:100}).note.includes('不直接認定'))});
+t('ordinary quiet pullback does not become reduction',()=>{const row=mk([101,102,98,99,700],{breakoutEvent:{level:95}});const a=c.r246HoldingRisk(row,data);assert.equal(a.status,'watch');assert(!a.sellWarning);assert.equal(mode(row).title,'續攻待確認')});
+t('invalid historical prices block new bullish confirmation',()=>{const row=mk([100,102,98,101,1000]);row.bars[2]=[dates[2],100,90,98,100,1000];assert.equal(c.r246HoldingRisk(row,data).status,'unknown');assert.equal(mode(row).title,'資料待核對')});
+t('independent sell pressure visible when volume summary fails',()=>{const row=mk([102,112,97,99,2000]);const x=mode(row,net,{ok:false});assert.equal(x.title,'風險警訊｜量價待核對');assert(x.note.includes('放量長上影'))});
+t('no risk preserves bullish mode',()=>{const row=mk([100,104,99,103,1000]);assert.equal(c.r246HoldingRisk(row,data),null);assert.equal(mode(row).title,'偏多續抱觀察')});
+t('ETF and stale data excluded',()=>{const row=mk([102,112,97,99,2000]);assert.equal(c.r246HoldingRisk({...row,assetType:'ETF'},data),null);assert.equal(c.r246HoldingRisk(row,{...data,fresh:false}),null)});
+t('explicit failed breakout warning blocks bullish headline',()=>{const row=mk([100,101,96,99,1000],{breakoutSequence:{phase:'first'},breakoutEvent:{level:105,date:dates.at(-1)}});assert.equal(c.r246HoldingRisk(row,data).status,'risk');assert(mode(row).title.includes('風險警戒'))});
+t('existing confirmed reduction stays priority and quantity unchanged',()=>{const row=mk([102,112,97,99,2000]);const p={valid:true,shares:50};assert(c.r234AdaptiveMode(data,p,vol,net,null,c.r246HoldingRisk(row,data)).title.includes('原策略減碼警戒'));assert.equal(p.shares,50)});
+t('derived continuation event without session evidence remains unknown',()=>{const row=mk([100,104,99,103,1000],{breakoutSequence:{phase:'follow'},cycle:{firstHistoricalBreakout:true,daysSinceFirst:2},breakoutEvent:{level:99,date:dates.at(-3)}});vm.runInContext('r214Sessions=null',c);try{const a=c.r246HoldingRisk(row,data);assert.equal(a.status,'unknown');assert.equal(mode(row).title,'資料待核對')}finally{vm.runInContext('r214Sessions={dates}',c)}});
+t('stock card binding uses shared risk evidence',()=>assert(c.r82BindCost.toString().includes('r246HoldingRisk(c,data)')));
+console.log(`${count}/${count} passed`);
