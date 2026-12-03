@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R243-20261203-volume-scope */
+/* CHAOPAN_RADAR_BUILD: R244-20261203-event-audit */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -1580,6 +1580,7 @@ function strictBreakoutDecision(c,stage){
  if(rangeAudit.status==='conflict')return fail('盤整框與盤後突破事件衝突：'+rangeAudit.text);
  if(rangeAudit.status==='down')return fail('盤整框向下跌破警戒：'+rangeAudit.text);
  if(rangeAudit.status==='data_gap')return pending('盤整框K線資料不完整，突破證據待核對');
+ if(rangeAudit.status==='event_gap')return pending('盤整框與盤後事件日期待核對');
  if(stage!=='first'&&c.abovePrevHigh===false)return fail('未收盤突破昨日高點');
  if(stage!=='first'&&c.abovePrevHigh!==true)return pending('昨日高點比較資料待核對');
  if(eventRow!==c)return pending('已重建60日高點候選事件；尚需核對大量K頸線與原始突破事件');
@@ -5794,11 +5795,12 @@ function renderDetail(){const c=state.detail;if(!c)return;R166IndexDaily.ensure(
   if($('#starButton'))$('#starButton').onclick=()=>{const key=c.market+'-'+c.code;if(state.watch.has(key))state.watch.delete(key);else state.watch.add(key);saveWatch();renderDetail();toast('已更新自選清單')};
   if($('#shareButton'))$('#shareButton').onclick=async()=>{const info=`超盤手大量K雷達｜${c.code} ${c.name}\n${c.date} 收盤 ${price(c.close)}\n近期主要突破頸線 ${price(latestNeck(c))}\n量比 ${c.volumeRatio} 倍｜20日漲停估算 ${c.limit20} 次\n資料非即時，僅供研究。`;try{await navigator.clipboard.writeText(info);toast('已複製資訊')}catch(e){toast('請用手機內建分享功能')}};
 }
+function r244ConsolidationPriceOK(b){return Array.isArray(b)&&b.length>=5&&[b[2],b[3],b[4]].every(x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')&&Number.isFinite(Number(x))&&Number(x)>0)&&Number(b[2])>=Number(b[3])&&Number(b[4])<=Number(b[2])&&Number(b[4])>=Number(b[3]);}
 function detectConsolidation(all){
  // r57: fixed base boundaries and chronological, conservative event states.
  if(!Array.isArray(all)||all.length<22)return null;
  const last=all.length-1,candidates=[];
- const finite=b=>Array.isArray(b)&&b.length>=5&&[b[2],b[3],b[4]].every(x=>Number.isFinite(Number(x))&&Number(x)>0)&&Number(b[2])>=Number(b[3])&&Number(b[4])<=Number(b[2])&&Number(b[4])>=Number(b[3]);
+ const finite=r244ConsolidationPriceOK;
  // r60: invalid bars must not silently be treated as no consolidation.
  if(!all.every(finite))return null;
  const touches=(values,threshold,above)=>{const hits=[];let armed=true;for(let i=0;i<values.length;i++){const touch=above?values[i]>=threshold:values[i]<=threshold;if(!touch){armed=true;continue;}if(armed&&(!hits.length||i-hits[hits.length-1]>=3))hits.push(i);armed=false;}return hits};
@@ -5848,7 +5850,7 @@ function detectConsolidation(all){
 function consolidationDirection(c){
  // r64: upward-only, observation-only. No forward-looking bars or official star mutation.
  const bars=c?.bars||[],r=detectConsolidation(bars);
- if(!Array.isArray(bars)||bars.length<30||bars.some(b=>!Array.isArray(b)||b.length<6||[b[2],b[3],b[4]].some(v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))||Number(v)<=0)))
+ if(!Array.isArray(bars)||bars.length<30||bars.some(b=>!r244ConsolidationPriceOK(b)||b.length<6))
   return {status:'unavailable',text:'盤整觀察：歷史K線不足或價格缺漏，待核對'};
  if(!r)return {status:'none',text:'盤整觀察：尚未找到符合條件的盤整區間'};
  if(r.breakoutIndex>=0)return {status:'event',text:'盤整觀察：已離開盤整框，請依正式突破事件及量能確認'};
@@ -5882,7 +5884,7 @@ function auditConsolidationBreakout(c){
  const r=detectConsolidation(c?.bars||[]);
  if(!r){
   const bars=c?.bars;
-  if(Array.isArray(bars)&&bars.length>=22&&bars.some(b=>!Array.isArray(b)||b.length<5||![b[2],b[3],b[4]].every(v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>0)))
+  if(Array.isArray(bars)&&bars.length>=22&&bars.some(b=>!r244ConsolidationPriceOK(b)))
    return {status:'data_gap',text:'⚠ K線缺值或格式錯誤：盤整框資料待核對，不代表沒有盤整'};
   return {status:'none',text:'盤整框：無有效區間，不作突破判斷'};
  }
@@ -5905,6 +5907,9 @@ function auditConsolidationBreakout(c){
  if(!['up','retest','continuation','retest_pending'].includes(r.state))return {status:'watch',text:'盤整框突破狀態待核對'};
  if(!hasOfficial)return {status:'pending',text:`盤整框價格突破；${volumeText}；盤後突破事件尚未確認，不產生星號`};
  if(!sameLevel)return {status:'conflict',text:`⚠ 盤整框上緣 ${level.toFixed(2)} 與官方事件頸線 ${eventLevel.toFixed(2)} 不一致；待核對，不升級訊號`};
+ // R244: same price does not identify the same breakout event.
+ const eventDate=r205EventDate(c);
+ if(eventDate.conflict||!eventDate.date||eventDate.date!==r.breakoutDate)return {status:'event_gap',text:'盤整框與盤後事件日期未一致核對；不視為同一次突破，不升級訊號'};
  if(quality==='invalid'||quality==='weak')return {status:'conflict',text:`⚠ 官方突破品質為${quality}；盤整框不能覆蓋風險判斷`};
  if(ratio===null)return {status:'pending',text:'盤整框與事件頸線相符，但突破量能資料不足；待核對'};
  if(ratio<1.3)return {status:'watch',text:`盤整框與事件頸線相符；${volumeText}，未達1.30倍參考門檻`};
@@ -6645,8 +6650,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R243-20261203-volume-scope';
- const BUILD_LABEL='r243 · 量能核對';
+ const BUILD_ID='R244-20261203-event-audit';
+ const BUILD_LABEL='r244 · 事件核對';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
