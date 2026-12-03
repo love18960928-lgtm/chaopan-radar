@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R244-20261203-event-audit */
+/* CHAOPAN_RADAR_BUILD: R245-20261203-neck-star */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -661,6 +661,22 @@ function breakoutReadoutCore(c){
 }
 // Star labels are derived only from confirmed backend event data.
 // A prior screening appearance is shown only when stageHistory is present.
+// R245: validate the official star's event identity and every close since first breakout.
+// This is event integrity, not a new entry signal or a profitability claim.
+function r245StarEventOK(c,phase){
+ const e=c?.breakoutEvent,bars=c?.bars,d=r205EventDate(c),level=r228Number(e?.level);
+ const count={first:1,second:2,third:3,fourth_plus:4}[phase];
+ if(!count||!d.date||d.conflict||!(level>0)||!Array.isArray(bars)||bars.at(-1)?.[0]!==c.date||c?.possiblePriceAdjustment===true||c?.breakoutQuality==='invalid')return false;
+ const i=bars.findIndex(b=>b?.[0]===d.date),days=bars.length-i;
+ if(i<1||(phase==='fourth_plus'?days<4:days!==count))return false;
+ if(e.stage&&e.stage!==phase&&!(phase==='fourth_plus'&&e.stage==='fourth'))return false;
+ const sample=bars.slice(i-1),iso=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(Date.parse(x+'T00:00:00Z')).toISOString().slice(0,10)===x;
+ if(!sample.every((b,j)=>r129ValidCandle(b)&&iso(b[0])&&(!j||b[0]>sample[j-1][0])))return false;
+ if(r228Number(c.close)!==Number(sample.at(-1)[4]))return false;
+ if(!(Number(sample[0][4])<=level&&Number(sample[1][4])>level)||sample.slice(1).some(b=>Number(b[4])<level))return false;
+ if(days<=4&&!r209EventConsistency(c,['','first','second','third','fourth'][days]).ok)return false;
+ return true;
+}
 function breakoutStar(c){
  if(r133RiskGate(c).status==='risk')return null;
  // The official EOD star state is authoritative; no star survives a close below its event neckline.
@@ -672,7 +688,8 @@ function breakoutStar(c){
  const officialMarks={ready:'☆',first:'★1',second:'★2',third:'★3',fourth_plus:'★4+'};
  if(official){
    if(!officialMarks[official])return null;
-   if(official!=='ready'&&!(neck>0&&(official==='first'?close>neck:close>=neck)))return null;
+   if(official!=='ready'&&!r245StarEventOK(c,official))return null;
+   if(official==='ready'&&!(neck>0&&close>0&&close<=neck))return null;
    return {mark:officialMarks[official],title:official==='ready'?'預備突破':`同一頸線突破階段 ${officialMarks[official]}`};
  }
  // Legacy snapshots have no canonical event state. Do not fabricate a ★ from an unrelated structural neckline.
@@ -3010,7 +3027,7 @@ function r164KeyBox(c,data){
  let support=null,neck=null,pressure=null,breakout=null;
  if(data.ok){
   const lv=r103ConditionalLevels(c,{close:data.close,rebound:null,breakout:null});
-  support=numeric(supportLines(c)[0]?.lower);neck=numeric(latestNeck(c));
+  support=numeric(supportLines(c)[0]?.lower);neck=r209LargeKEvidence(c).neck?.price??null;
   const guidance=ChaopanGuidance.evaluate(c,deskEvidence(c),supportLines(c));
   pressure=numeric(lv?.rebound);breakout=numeric(guidance?.breakoutLevel);
  }
@@ -3270,7 +3287,8 @@ function r209LargeKEvidence(c){
  const n=x=>(typeof x==='number'||typeof x==='string'&&x.trim()!=='')&&Number.isFinite(Number(x))?Number(x):null;
  const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(Date.parse(x+'T00:00:00Z')).toISOString().slice(0,10)===x;
  const neck=n(s&&Object.prototype.hasOwnProperty.call(s,'primaryNeckline')?s.primaryNeckline:(s?.neckline??c?.neck)), keyDate=s?.primaryNecklineEvidence?.priceAnchorDate||(s&&Object.prototype.hasOwnProperty.call(s,'primaryNeckline')?s.primaryNecklineDate:s?.necklineDate)||c?.neckDate;
- const fresh=date(day)&&bars.at(-1)?.[0]===day;
+ const fresh=date(day)&&bars.at(-1)?.[0]===day&&r129ValidCandle(bars.at(-1))&&c?.possiblePriceAdjustment!==true&&
+  (c?.close==null||n(c.close)>0&&Math.abs(n(c.close)-n(bars.at(-1)[4]))<=1e-8*Math.max(1,n(c.close)));
  const oldDate=c?.oldMaxDate, lots=n(c?.oldMaxLots), high=n(c?.oldMaxHigh), close=n(c?.oldMaxClose);
  const matching=date(oldDate)&&oldDate<day?bars.filter(b=>b?.[0]===oldDate):[];
  const anchor=matching.length===1?matching[0]:null;
@@ -3279,7 +3297,8 @@ function r209LargeKEvidence(c){
   (c.oldMaxClose==null||close>0&&Math.abs(n(anchor[4])-close)<=1e-8*Math.max(1,close));
  const old=anchorValid?{date:oldDate,lots,high:n(anchor[2]),close:n(anchor[4]),age:bars.length-1-bars.indexOf(anchor)}:null;
  const neckBars=date(keyDate)&&keyDate<=day?bars.filter(b=>b?.[0]===keyDate):[];
- const neckValid=fresh&&neck>0&&neckBars.length===1&&r129ValidCandle(neckBars[0]);
+ const neckBar=neckBars[0],tol=1e-8*Math.max(1,neck||0);
+ const neckValid=fresh&&neck>0&&neckBars.length===1&&r129ValidCandle(neckBar)&&neck>=n(neckBar[3])-tol&&neck<=n(neckBar[2])+tol;
  return {neck:neckValid?{price:neck,date:keyDate}:null,old};
 }
 function r174LargeKPanel(c){
@@ -6650,8 +6669,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R244-20261203-event-audit';
- const BUILD_LABEL='r244 · 事件核對';
+ const BUILD_ID='R245-20261203-neck-star';
+ const BUILD_LABEL='r245 · 頸線星級核對';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
@@ -6698,7 +6717,7 @@ function r235OpeningModel(c,data,opening,high){
 function r235ScenarioMarkup(c,data){
  const limit=data?.ok&&data.fresh?r164LimitBand(c):null;
  if(!limit)return '<div class="r235-scenario"><b>隔日操作關卡</b><small>行情或漲跌幅待核對</small></div>';
- const lv=r103ConditionalLevels(c,{close:data.close,rebound:null,breakout:null}),neck=numeric(latestNeck(c));
+ const lv=r103ConditionalLevels(c,{close:data.close,rebound:null,breakout:null}),neck=r209LargeKEvidence(c).neck?.price??null;
  const keys=[['漲幅參考',limit.up],['反彈壓力',numeric(lv?.rebound)],['頸線關卡',neck],['MA5觸線',data.mas?.[0]?.touch],['防守參考',data.hard]];
  const vals=keys.map(([name,p])=>{const good=Number.isFinite(p)&&p>=limit.down&&p<=limit.up;return `<div class="r235-level"><span>${name}</span><b>${good?r164Fmt(p):'—'}</b><small>${good?r164Pct((p/data.close-1)*100):Number.isFinite(p)?'多日觀察':'待核對'}</small></div>`}).join('');
  const hi=Number(c.bars?.at(-1)?.[2]);const example=hi>=limit.down&&hi<=limit.up&&r213SnapFor(c,hi,'down')===hi?hi:'';
