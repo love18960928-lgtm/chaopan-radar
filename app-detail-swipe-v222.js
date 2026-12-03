@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R246-20261203-risk-link */
+/* CHAOPAN_RADAR_BUILD: R247-20261203-card-audit */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -2968,7 +2968,7 @@ function r164Data(c){
     '收盤價或近期26個市場交易日價量待核對';
   return {ok:false,fresh:false,close,reason:why};
  }
- const fresh=c?.date===asOf&&!chaopanEodFreshness(c.date).stale;
+ const fresh=state.mode!=='demo'&&c?.date===asOf&&r224MarketDateOK(c.date)&&!chaopanEodFreshness(c.date).stale;
  const sum=a=>a.reduce((s,x)=>s+Number(x[4]),0);
  const mas=[5,10,20].map(n=>{
   const today=sum(b.slice(-n))/n,prev=sum(b.slice(-n-1,-1))/n,touch=sum(b.slice(-(n-1)))/(n-1);
@@ -3179,12 +3179,18 @@ function r219RelativeSessions(bars,index,date){
  const price=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))&&Number(v)>0;
  return valid(date)&&a.at(-1)?.[0]===date&&b.at(-1)?.[0]===date&&a.every((x,i)=>Array.isArray(x)&&Array.isArray(b[i])&&valid(x[0])&&x[0]===b[i][0]&&(!i||x[0]>a[i-1][0])&&price(x[4])&&price(b[i][4]));
 }
+// R247: close-only benchmark windows still require consecutive verified sessions.
+function r247IndexWindow(ix,date,n=20){
+ const sessions=r214Sessions?.dates;
+ if(!Array.isArray(ix)||ix.length<n||!Array.isArray(sessions))return false;
+ const a=ix.slice(-n),days=a.map(b=>b?.[0]);
+ return days.at(-1)===date&&a.every((b,i)=>r211HoldingDate(days[i])&&(!i||days[i]>days[i-1])&&r228Number(b?.[4])>0)&&sessions.filter(d=>d>=days[0]&&d<=date).join('|')===days.join('|');
+}
 function r175MarketStockModel(c){
  const stock=r164Data(c);
  const stockBars=Array.isArray(c?.bars)?c.bars:[];
  const ix=r201Benchmark(c,false);
- const isReady=Array.isArray(ix)&&ix.length>=20&&ix.at(-1)?.[0]===c.date&&
-   ix.at(-2)?.[0]<c.date&&ix.slice(-20).every(b=>Array.isArray(b)&&Number.isFinite(Number(b[4]))&&Number(b[4])>0);
+ const isReady=r247IndexWindow(ix,c.date);
  if(!isReady)return {ok:false,reason:c?.market==='上櫃'?'櫃買指數同日歷史資料尚未核對':'大盤同日歷史資料尚未入庫，不能推定強弱'};
  const ic=Number(ix.at(-1)[4]),ip=Number(ix.at(-2)[4]);
  const aligned=r219RelativeSessions(stockBars,ix,c.date);
@@ -4019,8 +4025,8 @@ function nextSessionDefenseCard(c){
  const plan=r99Action(c,cost===''?NaN:Number(cost),qty===''?NaN:Number(qty),mode);
  const priceLimits=data.fresh?r164LimitBand(c):null;
  return `<section class="r82-decision r91-decision r164-board r165-reference r176-main-card" data-code="${esc(code)}" aria-label="明日持股操作同頁圖形總覽">
- <div class="r176-main-banner"><span>明日持股操作</span><strong><span class="r174-auto-mode" aria-live="polite">待核對</span></strong></div>
- <div class="r176-banner-date">${esc(c?.date||'日期待核對')} 盤後 · R246 ｜ 持有週期 <select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線（5／10日）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
+ <div class="r176-main-banner"><span>${data.fresh?'明日持股操作':state.mode==='demo'?'示範持股觀察':'持股觀察｜資料待核對'}</span><strong><span class="r174-auto-mode" aria-live="polite">待核對</span></strong></div>
+ <div class="r176-banner-date">${esc(c?.date||'日期待核對')} 盤後 · R247 ｜ 持有週期 <select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線（5／10日）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
  ${r164MABox(c,data)}
  <div class="r176-top-position"><section class="r164-panel r164-position"><div class="r164-inputs">
   <label>成本（元）<input class="r82-cost-input" type="number" inputmode="decimal" min="0" step="any" value="${esc(cost)}" placeholder="成本" /></label>
@@ -4157,7 +4163,7 @@ function arrangeR41Detail(c){
   const marketChange=numeric(c.changePct),quoteClass=r164PctColor(marketChange);
   head.classList.add('r164-detail-heading','r176-detail-heading');
   const industryLabel=String(c.industry||c.fundamentals?.industry||'').trim();
-  head.innerHTML=`<div class="r164-heading-id"><small>STOCK ANALYSIS / ${esc(c.market||'台股')} · R246</small>${esc(c.code)} ${esc(c.name)}${industryLabel?`<span class="r169-industry">${esc(industryLabel)}</span>`:''}</div><div class="r164-heading-quote"><strong>${price(c.close)}</strong><small class="${quoteClass}">${pct(c.changePct)}</small></div>`;
+  head.innerHTML=`<div class="r164-heading-id"><small>STOCK ANALYSIS / ${esc(c.market||'台股')} · R247</small>${esc(c.code)} ${esc(c.name)}${industryLabel?`<span class="r169-industry">${esc(industryLabel)}</span>`:''}</div><div class="r164-heading-quote"><strong>${price(c.close)}</strong><small class="${quoteClass}">${pct(c.changePct)}</small></div>`;
  }
  const page=document.createElement('div');page.className='r176-one-page';page.setAttribute('aria-label','個股完整單頁操作儀表板');
  const card=document.createElement('div');card.innerHTML=nextSessionDefenseCard(c);r82BindCost(card,c);page.append(card);
@@ -6203,7 +6209,7 @@ function r216EtfSessionComplete(date){
  const today=`${parts.year}-${parts.month}-${parts.day}`;
  return day<today||day===today&&(Number(parts.hour)*60+Number(parts.minute)>=810);
 }
-function r189EtfFresh(date){const expected=r189ExpectedDate(),day=r177EtfDate({latestDate:date});return Boolean(day&&expected&&day>=expected&&r216EtfSessionComplete(day)&&!chaopanEodFreshness(day).stale);}
+function r189EtfFresh(date){if(state.mode==='demo')return false;const expected=r189ExpectedDate(),day=r177EtfDate({latestDate:date});return Boolean(day&&expected&&day>=expected&&r216EtfSessionComplete(day)&&!chaopanEodFreshness(day).stale);}
 function r189OfficialChange(r){
  const close=r177Num(r?.close),amount=r177Num(r?.changeAmount),pct=r177Num(r?.changePct);
  if(!(close>0)||pct===null||amount===null||!(close-amount>0))return null;
@@ -6326,9 +6332,9 @@ function renderR177EtfDetail(r){
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=state.r182ChartOpen?makeFullChart():'';
  const note=date?`${date}｜${bars.length}根日K｜證交所 STOCK_DAY｜未經除息還原${state.payload?.asOf&&date<state.payload.asOf?'｜資料較個股盤後舊':''}${r177EtfError?'｜'+r177EtfError:''}`:'ETF資料待核對';
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading"><div class="r164-heading-id"><small>ETF ANALYSIS / 上市 · R246</small>${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r182-etf" data-etf-id="${esc(code)}">
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading"><div class="r164-heading-id"><small>ETF ANALYSIS / 上市 · R247</small>${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r182-etf" data-etf-id="${esc(code)}">
  <style>#modalContent .r182-etf .r182-unit{font:inherit;background:#092a38;color:#dffaff;border:1px solid #4f91a1;border-radius:6px;max-width:100%;padding:3px}#modalContent .r182-etf .r176-risk-layout .r174-warning-cells{grid-template-columns:repeat(2,minmax(0,1fr))}#modalContent .r182-etf .r182-range{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}#modalContent .r182-etf .r182-range button{background:#10384b;border:1px solid #37788d;border-radius:7px;color:#dffaff;padding:6px 12px}#modalContent .r182-etf .r182-range .active{background:#36ceb8;color:#05242f}#modalContent .r182-etf .r182-chart svg{width:100%;height:auto}#modalContent .r182-etf .r182-qty{font-size:11px;min-width:0;width:100%;box-sizing:border-box}#modalContent .r182-etf .r182-note{font-size:10px;color:#a9c6d0;overflow-wrap:anywhere}</style>
- <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R246 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（5／10日）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
+ <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R247 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（MA5）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
  ${!fresh?`<div role="status" style="color:#ffd25e;font-size:12px;padding:6px 0">⚠ ETF ${esc(date||'日期未知')}｜${expected?'個股盤後 '+esc(expected):'最新交易日待核對'}；僅供歷史參考，暫停明日操作判斷。</div>`:''}
  ${r182EtfMaStrip(m)}
  <div class="r176-top-position"><section class="r164-panel r164-position"><div class="r164-inputs"><label>成本（元）<input class="r182-cost" type="number" min="0" step="any" inputmode="decimal" value="${esc(cost)}" placeholder="成本"></label><label>數量 <select class="r182-unit"><option value="shares" ${unit==='shares'?'selected':''}>股</option><option value="lots" ${unit==='lots'?'selected':''}>張</option></select><input class="r182-qty" type="number" min="1" step="1" inputmode="numeric" value="${esc(qty)}" placeholder="數量"></label></div><div class="r164-pnlbox r182-pnl" aria-live="polite"></div></section><section class="r164-panel r176-strategy"><small>持股狀態</small><strong class="r182-status">待輸入</strong></section></div>
@@ -6685,8 +6691,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R246-20261203-risk-link';
- const BUILD_LABEL='r246 · 量價風險連動';
+ const BUILD_ID='R247-20261203-card-audit';
+ const BUILD_LABEL='r247 · 字卡資料核對';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
@@ -6741,11 +6747,21 @@ function r235ScenarioMarkup(c,data){
 }
 // R241: previous session volume research reference, not a live signal.
 function r241EarlyVolume(vol){return vol?.ok&&vol.fresh&&Number.isFinite(vol.v)&&vol.v>0?Math.ceil(vol.v/10):null;}
+// R247: yesterday's 10% only needs a verified last daily candle, not 26 bars of MA history.
+// Keep the existing same-snapshot volume check and never promote demo, partial or stale data.
+function r247EarlyEvidence(c){
+ const bad=()=>({ok:false,fresh:false});
+ if(!c||c.assetType==='ETF'||c.possiblePriceAdjustment||!['上市','上櫃'].includes(c.market)||!['live','warming'].includes(state.mode))return bad();
+ const date=c.date,last=c.bars?.at(-1),v=r228Number(last?.[5]),lots=r228Number(c.lots),close=r228Number(c.close);
+ if(date!==state.payload?.asOf||!r224MarketDateOK(date)||chaopanEodFreshness(date).stale||!r214Sessions?.dates?.includes(date))return bad();
+ if(last?.[0]!==date||!r129ValidCandle(last)||!(v>0)||!(lots>0)||!(close>0)||Math.abs(v-lots)>1||Math.abs(Number(last[4])-close)>.001)return bad();
+ return {ok:true,fresh:true,date,v};
+}
 function r235VolumeCompact(c,data){
- const vol=r234VolumeEvidence(c,data),early=r241EarlyVolume(vol);
+ const vol=r234VolumeEvidence(c,data),earlySource=vol.ok?vol:r247EarlyEvidence(c),early=r241EarlyVolume(earlySource);
  const target=vol.ok&&vol.fresh&&Number.isFinite(vol.nextTarget)&&vol.nextTarget>0?vol.nextTarget:null;
  const amount=v=>v===null?'待核對':`${r164Fmt(v)} 張`;
- const source=early===null?'當日量待核對':`${esc(vol.date)} 成交 ${r164Fmt(vol.v)} 張 × 10%（向上取整）`;
+ const source=early===null?'當日量待核對':`${esc(earlySource.date)} 成交 ${r164Fmt(earlySource.v)} 張 × 10%（向上取整）`;
  return `<div class="r235-volume r242-volume"><div class="r242-volume-panel"><b>隔日量能參考</b><div class="r242-volume-pair"><div class="r242-volume-cell"><b>早盤參考量</b><strong>${amount(early)}</strong><small>昨量10% · 待回測</small></div><div class="r242-volume-cell"><b>全天突破參考量</b><strong>${amount(target)}</strong><small>20日均量 × 1.3</small></div></div><small class="r242-volume-note">日K量口徑 · 非即時 · 早盤非必達量</small><div class="r242-volume-direction"><b>量價方向（情境）</b><div class="r235-volume-graphs"><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#ff7187"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 33L108 6M108 6L96 8M108 6L107 19" stroke="#ff7187" stroke-width="3" fill="none"/></svg><b class="r164-positive">量增價漲</b><small>續攻觀察</small></div><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#45dba4"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 6L108 33M108 33L95 31M108 33L106 20" stroke="#45dba4" stroke-width="3" fill="none"/></svg><b class="r164-negative">量增價跌</b><small>減碼警戒</small></div></div></div><details><summary>量價依據</summary><div>${source}</div><div>全天突破參考量：近20日均量 × 1.3（向上取整）</div><small>日K成交量與摘要同口徑核對；券商可能另含盤後定價、零股等交易，不直接混用。</small><small>早盤10%為研究參考，適用時間待回測；非開盤必達。量達標不等於有效突破。</small>${r234VolumeMarkup(c,data)}</details></div></div>`;
 }
 function r235BindScenario(root,c,data){
