@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R242-20261203-visual-volume */
+/* CHAOPAN_RADAR_BUILD: R243-20261203-volume-scope */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3909,7 +3909,10 @@ function r234VolumeEvidence(c,data){
  if(!w.every((x,i)=>r129ValidCandle(x)&&Number.isFinite(Number(x[5]))&&Number(x[5])>0&&r211HoldingDate(x[0])&&(!i||x[0]>w[i-1][0])))return bad('歷史成交量或日期缺漏');
  const last=w.at(-1),prev=w.at(-2),[o,h,l,close,rawV]=last.slice(1,6).map(Number),pc=Number(prev[4]),ph=Number(prev[2]);
  const reported=r228Number(c.lots);
- if(reported===null||reported<=0||Math.abs(rawV-reported)>Math.max(1,reported*.03))return bad('成交量單位或官方張數待核對');
+ // R243: lots is the same snapshot's displayed daily-K volume (rounded).
+ // Do not treat different session scopes as equivalent via a percentage tolerance.
+ if(reported===null||reported<=0)return bad('成交量單位或張數待核對');
+ if(Math.abs(rawV-reported)>1)return bad('同日K量與摘要量差異超過1張；統計口徑待核對');
  const v=rawV;
  if(last[0]!==c.date||Math.abs(close-data.close)>.001)return bad('日K日期或收盤價不一致');
  const mean=a=>a.reduce((sum,x)=>sum+Number(x[5]),0)/20;
@@ -6642,8 +6645,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R242-20261203-visual-volume';
- const BUILD_LABEL='r242 · 量能目視管理';
+ const BUILD_ID='R243-20261203-volume-scope';
+ const BUILD_LABEL='r243 · 量能核對';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
@@ -6703,7 +6706,7 @@ function r235VolumeCompact(c,data){
  const target=vol.ok&&vol.fresh&&Number.isFinite(vol.nextTarget)&&vol.nextTarget>0?vol.nextTarget:null;
  const amount=v=>v===null?'待核對':`${r164Fmt(v)} 張`;
  const source=early===null?'當日量待核對':`${esc(vol.date)} 成交 ${r164Fmt(vol.v)} 張 × 10%（向上取整）`;
- return `<div class="r235-volume r242-volume"><div class="r242-volume-panel"><b>隔日量能參考</b><div class="r242-volume-pair"><div class="r242-volume-cell"><b>早盤參考量</b><strong>${amount(early)}</strong><small>昨量10% · 待回測</small></div><div class="r242-volume-cell"><b>全天突破參考量</b><strong>${amount(target)}</strong><small>20日均量 × 1.3</small></div></div><small class="r242-volume-note">非即時 · 早盤非必達量</small><div class="r242-volume-direction"><b>量價方向（情境）</b><div class="r235-volume-graphs"><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#ff7187"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 33L108 6M108 6L96 8M108 6L107 19" stroke="#ff7187" stroke-width="3" fill="none"/></svg><b class="r164-positive">量增價漲</b><small>續攻觀察</small></div><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#45dba4"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 6L108 33M108 33L95 31M108 33L106 20" stroke="#45dba4" stroke-width="3" fill="none"/></svg><b class="r164-negative">量增價跌</b><small>減碼警戒</small></div></div></div><details><summary>量價依據</summary><div>${source}</div><div>全天突破參考量：近20日均量 × 1.3（向上取整）</div><small>早盤10%為研究參考，適用時間待回測；非開盤必達。量達標不等於有效突破。</small>${r234VolumeMarkup(c,data)}</details></div></div>`;
+ return `<div class="r235-volume r242-volume"><div class="r242-volume-panel"><b>隔日量能參考</b><div class="r242-volume-pair"><div class="r242-volume-cell"><b>早盤參考量</b><strong>${amount(early)}</strong><small>昨量10% · 待回測</small></div><div class="r242-volume-cell"><b>全天突破參考量</b><strong>${amount(target)}</strong><small>20日均量 × 1.3</small></div></div><small class="r242-volume-note">日K量口徑 · 非即時 · 早盤非必達量</small><div class="r242-volume-direction"><b>量價方向（情境）</b><div class="r235-volume-graphs"><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#ff7187"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 33L108 6M108 6L96 8M108 6L107 19" stroke="#ff7187" stroke-width="3" fill="none"/></svg><b class="r164-positive">量增價漲</b><small>續攻觀察</small></div><div><svg viewBox="0 0 120 44" aria-hidden="true"><g fill="#45dba4"><rect x="7" y="30" width="12" height="12"/><rect x="23" y="23" width="12" height="19"/><rect x="39" y="14" width="12" height="28"/><rect x="55" y="5" width="12" height="37"/></g><path d="M75 6L108 33M108 33L95 31M108 33L106 20" stroke="#45dba4" stroke-width="3" fill="none"/></svg><b class="r164-negative">量增價跌</b><small>減碼警戒</small></div></div></div><details><summary>量價依據</summary><div>${source}</div><div>全天突破參考量：近20日均量 × 1.3（向上取整）</div><small>日K成交量與摘要同口徑核對；券商可能另含盤後定價、零股等交易，不直接混用。</small><small>早盤10%為研究參考，適用時間待回測；非開盤必達。量達標不等於有效突破。</small>${r234VolumeMarkup(c,data)}</details></div></div>`;
 }
 function r235BindScenario(root,c,data){
  const o=root.querySelector('.r235-open'),h=root.querySelector('.r235-high'),out=root.querySelector('.r235-branch');if(!o||!h||!out)return;
