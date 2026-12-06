@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const root=path.join(__dirname,'..'),src=fs.readFileSync(path.join(root,'app-detail-swipe-v222.js'),'utf8');
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(src,ctx);
+const m={k:81,d:80,hist:1,rsi:72,bias:9,pos:11,top:[],bottom:[],ma:[1,2,3],mdi:30,pdi:10,adx:30,obvDelta:-1,ret:.09,ratio:1.5,hot:true,cooling:false,stall:false,shadow:false};
+const row={p:4235,pct:10,name:'漲幅上限',events:[],x:{m,label:'突破待確認'}},base={k:55,d:60,hist:-1};
+let n=0;const t=(name,fn)=>{fn();n++;console.log('PASS',name)};
+t('one selectable price row and all computed tags',()=>{const h=ctx.r253RowMarkup(row,base,{net:-100},null,null,3850);assert.equal((h.match(/data-price="4235"/g)||[]).length,1);assert.equal((h.match(/<b>4,235<\/b>/g)||[]).length,1);assert(h.includes('r253-price')&&h.includes('r253-technical')&&h.includes('r253-action'));for(const tag of ctx.r252Signals(m,base))assert(h.includes(tag));});
+t('existing risk wins and short visual label preserves full aria label',()=>{const h=ctx.r253RowMarkup(row,base,{net:-100},{valid:true,shares:50},null,3850);assert(h.includes('r253-action risk'));assert(h.includes('title="反彈減碼觀察"'));assert(h.includes('>反彈減碼</div>'));});
+t('unknown or flat cannot be colored as a buy',()=>{assert.equal(ctx.r253ActionTone('方向待確認'),'watch');assert.equal(ctx.r253ActionTone('防守失守觀察'),'risk');});
+t('selector and price click share same selected callback',()=>{assert(src.includes("$q('.r253-price-select').value=String(pick)"));assert(src.includes("$q('.r253-price-select').onchange=()=>{pick=Number($q('.r253-price-select').value);selected();}"));assert(src.includes('pick=Number(b.dataset.price);selected();'));});
+t('version and table style present',()=>{const html=fs.readFileSync(path.join(root,'index.html'),'utf8');assert(html.includes('r253-table-stock'));assert(html.includes('r254 · 原圖版型'));assert(ctx.r252Card({code:'TEST',date:'2026-12-04'}).includes('r254-scenario-head'));});
+console.log(`${n}/${n} passed`);
