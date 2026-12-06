@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R256-20261206-pattern-charts */
+/* CHAOPAN_RADAR_BUILD: R257-20261206-etf-pattern-sync */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3754,11 +3754,11 @@ function r203PatternChart(bars,x){
  return `<svg role="img" aria-label="${esc(x.type)}實際日K與形態上下緣" viewBox="0 0 184 88">${candles}${line(u0,x.upper,'#f5d16b')}${line(l0,x.lower,'#48dba7')}<text x="5" y="85" font-size="9" fill="#b7d1df">黃：上緣　綠：下緣</text></svg>`;
 }
 // R217: close-based 24/60/120-session W/M research, independent of certified breakout risk.
-function r217LongDouble(c,bars,sessions){
+function r217LongDouble(c,bars,sessions,researchETF=false){
  const coverage={},found=new Map(),bad=reason=>({coverage,candidates:[],reason});
  const date=c?.date,close=(typeof c?.close==='number'||typeof c?.close==='string'&&c.close.trim()!=='')?Number(c.close):NaN,validDay=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  const num=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')?Number(v):NaN;
- if(c?.assetType==='ETF'||c?.possiblePriceAdjustment||!validDay(date)||!Number.isFinite(close)||close<=0||!Array.isArray(bars)||!Array.isArray(sessions)||!sessions.includes(date))return bad('市場交易日或價格基準待核對');
+ if((c?.assetType==='ETF'&&!researchETF)||c?.possiblePriceAdjustment||!validDay(date)||!Number.isFinite(close)||close<=0||!Array.isArray(bars)||!Array.isArray(sessions)||!sessions.includes(date))return bad('市場交易日或價格基準待核對');
  if(sessions.some((d,i)=>!validDay(d)||(i&&d<=sessions[i-1])))return bad('市場交易日順序待核對');
  if(bars.some((b,i)=>!Array.isArray(b)||!validDay(b[0])||(i&&b[0]<=bars[i-1][0])))return bad('日K日期順序待核對');
  const ds=sessions.filter(d=>d<=date),by=new Map(bars.filter(b=>b[0]<=date).map(b=>[b[0],b]));
@@ -4209,14 +4209,14 @@ function r256PatternPanel(c,t,sessions){
  const bars=t.bars.filter(b=>b[0]<=c.date),last=bars.at(-1),close=Number(c.close),recent=bars.slice(-60);
  if(!last||last[0]!==c.date||!Number.isFinite(close)||Math.abs(Number(last[4])-close)>Math.max(1e-6,close*1e-8)||recent.length<2||!recent.every((b,i)=>r129ValidCandle(b)&&r211HoldingDate(b[0])&&(!i||(b[0]>recent[i-1][0]&&Math.abs(Number(b[4])/Number(recent[i-1][4])-1)<=.105))))return bad('日K日期／價量待核對');
  const exact=a=>Array.isArray(sessions)&&sessions.filter(d=>d>=a[0][0]&&d<=c.date).join('|')===a.map(b=>b[0]).join('|');
- const long=r217LongDouble(c,bars,sessions),shortBars=bars.slice(-80),short=Number(last[5])>0&&shortBars.length>=55&&exact(shortBars)?r202Pattern(shortBars,c.date,close):null;
+ const long=r217LongDouble(c,bars,sessions,c.assetType==='ETF'&&t.etf===true),shortBars=bars.slice(-80),short=Number(last[5])>0&&shortBars.length>=55&&exact(shortBars)?r202Pattern(shortBars,c.date,close):null;
  const rows=r256PatternCandidates(long,short).filter(x=>bars.some(b=>b[0]===x.startDate)).map(x=>({x,svg:r203PatternChart(bars,x)})).filter(r=>r.svg);
  const cover=[24,60,120].filter(n=>long.coverage[n]==='checked');
  const checked=cover.length>0||short?.status==='ok'||short?.status==='none';
  const caption=cover.length?cover.join('／')+'日'+(short?'・近期形態':''):(short?'近期形態':'交易日待核對');
  const one=({x,svg})=>`<div class="r256-pattern-row"><div class="r256-pattern-meta"><strong>${esc(x.type)}</strong><small>${esc(x.phase)}</small><small>${x.windows?.length?esc(x.windows.join('／')+'日'):'近期日K'}</small><small>${x.neck!=null?'頸線 '+r194Price(x.neck):'上 '+r194Price(x.upper)+'／下 '+r194Price(x.lower)}</small></div>${svg}</div>`;
  const fallback=`<div class="r256-pattern-row"><div class="r256-pattern-meta"><strong>${Number(last[5])===0?'無成交待確認':checked?'尚無明確型態':'型態待核對'}</strong><small>近 ${recent.length} 根日K</small></div>${r256RecentChart(recent)}</div>`;
- return head+`<small class="r256-pattern-note">${esc(c.date+'｜'+caption)}${rows.length?'｜研究候選':''}</small>${rows.length?rows.map(one).join(''):fallback}`+tail;
+ return head+`<small class="r256-pattern-note">${esc(c.date+'｜'+caption+(t.adjusted>0?'｜配息還原日K':''))}${rows.length?'｜研究候選':''}</small>${rows.length?rows.map(one).join(''):fallback}`+tail;
 }
 function r251ResearchMini(c){
  const ins=r208Institution(c),t=r201TechnicalInput(c);
@@ -6670,14 +6670,13 @@ function renderR177EtfDetail(r){
  const def=[['彈起',buffer===null?null:touch*(1+buffer),'r164-positive'],['MA5觸線',touch,'r164-neutral'],['容忍',buffer===null?null:touch*(1-buffer),'r164-negative'],['防守',buffer===null?null:touch*(1-2*buffer),'r164-negative']];
  const keys=[['前20日低',m.support,'r164-negative'],['頸線',null,'r164-neutral'],['前20日高',m.pressure,'r164-positive'],['突破',null,'r164-positive']];
  const compare=r174IndexCompare(c).replaceAll('個股','ETF');
- const max=bars.length?bars.reduce((a,b)=>b[5]>a[5]?b:a):null;
- let research=r176ResearchMini(c).replace(/近(\d+)根日K｜頸線待核對/,(_,n)=>max?`近${n}根日K｜全歷史最大量 ${esc(max[0].slice(5))}`:'歷史日K待核對');
+ const research=r251ResearchMini(c);
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=state.r182ChartOpen?makeFullChart():'';
  const note=date?`${date}｜${bars.length}根日K｜證交所 STOCK_DAY｜未經除息還原${state.payload?.asOf&&date<state.payload.asOf?'｜資料較個股盤後舊':''}${r177EtfError?'｜'+r177EtfError:''}`:'ETF資料待核對';
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading"><div class="r164-heading-id"><small>ETF ANALYSIS / 上市 · R249</small>${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r182-etf" data-etf-id="${esc(code)}">
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading"><div class="r164-heading-id"><small>ETF ANALYSIS / 上市 · R257</small>${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r182-etf" data-etf-id="${esc(code)}">
  <style>#modalContent .r182-etf .r182-unit{font:inherit;background:#092a38;color:#dffaff;border:1px solid #4f91a1;border-radius:6px;max-width:100%;padding:3px}#modalContent .r182-etf .r176-risk-layout .r174-warning-cells{grid-template-columns:repeat(2,minmax(0,1fr))}#modalContent .r182-etf .r182-range{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}#modalContent .r182-etf .r182-range button{background:#10384b;border:1px solid #37788d;border-radius:7px;color:#dffaff;padding:6px 12px}#modalContent .r182-etf .r182-range .active{background:#36ceb8;color:#05242f}#modalContent .r182-etf .r182-chart svg{width:100%;height:auto}#modalContent .r182-etf .r182-qty{font-size:11px;min-width:0;width:100%;box-sizing:border-box}#modalContent .r182-etf .r182-note{font-size:10px;color:#a9c6d0;overflow-wrap:anywhere}</style>
- <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R254 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（MA5）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
+ <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R257 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（MA5）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
  ${!fresh?`<div role="status" style="color:#ffd25e;font-size:12px;padding:6px 0">⚠ ETF ${esc(date||'日期未知')}｜${expected?'個股盤後 '+esc(expected):'最新交易日待核對'}；僅供歷史參考，暫停明日操作判斷。</div>`:''}
  ${r182EtfMaStrip(m)}
  <div class="r176-top-position"><section class="r164-panel r164-position"><div class="r164-inputs"><label>成本（元）<input class="r182-cost" type="number" min="0" step="any" inputmode="decimal" value="${esc(cost)}" placeholder="成本"></label><label>數量 <select class="r182-unit"><option value="shares" ${unit==='shares'?'selected':''}>股</option><option value="lots" ${unit==='lots'?'selected':''}>張</option></select><input class="r182-qty" type="number" min="1" step="1" inputmode="numeric" value="${esc(qty)}" placeholder="數量"></label></div><div class="r164-pnlbox r182-pnl" aria-live="polite"></div></section><section class="r164-panel r176-strategy"><small>持股狀態</small><strong class="r182-status">待輸入</strong></section></div>
@@ -7034,8 +7033,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R256-20261206-pattern-charts';
- const BUILD_LABEL='r256 · 多週期型態圖';
+ const BUILD_ID='R257-20261206-etf-pattern-sync';
+ const BUILD_LABEL='r257 · ETF型態同步';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
