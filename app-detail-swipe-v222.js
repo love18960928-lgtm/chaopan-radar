@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R255-20261206-dynamic-signals */
+/* CHAOPAN_RADAR_BUILD: R256-20261206-pattern-charts */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3609,7 +3609,7 @@ function r202Pattern(bars,date,close){
  // R207: research candidates; never grant breakout certification on geometry alone.
  const extra=[...r207ExtraPatterns(b,t,hi,lo,fit,mean,finish),...r208Broadening(b,t,hi,lo,fit,mean,finish)];
  const ranked=options.find(risk)||options.find(x=>!x.top&&!x.bottom)||options[0]||extra[0];
- if(ranked){const all=[...options,...extra];return {...ranked,alternate:[...new Set(all.filter(x=>x.type!==ranked.type).map(x=>x.type))].join('／'),observations:all.map(x=>({type:x.type,phase:x.phase,research:!!x.research}))};}
+ if(ranked){const all=[...options,...extra];return {...ranked,alternate:[...new Set(all.filter(x=>x.type!==ranked.type).map(x=>x.type))].join('／'),observations:all.map(x=>({type:x.type,phase:x.phase,research:!!x.research})),chartCandidates:all.map(x=>({...x}))};}
  return {status:'none',reason:'未符合已定義的形態候選條件'};
 }
 // R207: flags, V reversals and cup/handle. Explicit past geometry, current bar excluded from fit.
@@ -4188,10 +4188,40 @@ function r251MarketLights(c){
  const m=r175MarketStockModel(c);if(!m?.ok||!m.fresh||!m.stockReady||!m.rows.every(r=>Number.isFinite(r.relative)))return '<small>大盤K｜待核對</small>';
  const s=Math.round(3+2*(m.rows.filter(r=>r.relative>.5).length-m.rows.filter(r=>r.relative<-.5).length)/3),col=s>3?'#ff7187':s<3?'#45dba4':'#ead063';return `<span class="r251-lights" aria-label="相對強弱 ${s}/5">${Array.from({length:5},(_,i)=>`<i style="background:${i<s?col:'#344c5c'}"></i>`).join('')}</span><small style="color:${col}">${s}/5 ${s<3?'偏弱':s>3?'偏強':'同步／分歧'}</small>`;
 }
+// R256: restore original actual-candle pattern charts in the compact stock view.
+// No fixed W/M display list; research geometry remains separate from certified trade signals.
+function r256PatternCandidates(long,short){
+ const priority=x=>/本日收盤穿越|收盤向上突破|收盤向下跌破|盤中突破收回|底部支撐失守/.test(x.phase)?0:/穿越後轉弱|重新穿越|回測/.test(x.phase)?1:2;
+ const candidates=[...(long?.candidates||[]).map(x=>({...x,source:'long'})),...(short?.status==='ok'?(short.chartCandidates||[short]):[]).map(x=>({...x,source:'short'}))].filter(x=>x.type&&x.startDate&&x.endDate&&!/型態失效|無成交待確認/.test(x.phase||'')&&[x.upper,x.lower,x.nextUpper,x.nextLower].every(Number.isFinite)&&x.upper>x.lower);
+ const last=x=>x.anchors?.at(-1)||x.startDate;
+ candidates.sort((a,b)=>priority(a)-priority(b)||last(b).localeCompare(last(a))||b.startDate.localeCompare(a.startDate));
+ const rows=[];for(const x of candidates){const old=rows.find(y=>y.type===x.type&&y.phase===x.phase&&y.startDate===x.startDate&&Math.abs(y.upper-x.upper)<1e-6&&Math.abs(y.lower-x.lower)<1e-6);if(old){old.windows=[...new Set([...(old.windows||[]),...(x.windows||[])])].sort((a,b)=>a-b);continue;}if(!rows.some(y=>y.type===x.type))rows.push(x);}
+ return rows;
+}
+function r256RecentChart(bars){
+ if(!Array.isArray(bars)||bars.length<2||!bars.every(r129ValidCandle))return '';
+ const high=Math.max(...bars.map(b=>Number(b[2]))),low=Math.min(...bars.map(b=>Number(b[3]))),span=high-low||Math.max(high*.01,.01),y=v=>5+68*(high-v)/span,px=i=>5+174*i/(bars.length-1),w=Math.max(.9,Math.min(5,105/bars.length)),fmt=v=>v.toFixed(2);
+ return `<svg role="img" aria-label="近期實際日K，未標示型態" viewBox="0 0 184 80">${bars.map((b,i)=>{const [o,h,l,c]=b.slice(1,5).map(Number),col=c>=o?'#ff7887':'#48dba7';return `<line x1="${fmt(px(i))}" x2="${fmt(px(i))}" y1="${fmt(y(h))}" y2="${fmt(y(l))}" stroke="${col}" stroke-width="1"/><rect x="${fmt(px(i)-w/2)}" y="${fmt(Math.min(y(o),y(c)))}" width="${fmt(w)}" height="${fmt(Math.max(1,Math.abs(y(o)-y(c))))}" fill="${col}"/>`;}).join('')}</svg>`;
+}
+function r256PatternPanel(c,t,sessions){
+ const head='<section class="r164-panel r256-pattern-panel"><b>多週期型態</b>',tail='</section>',bad=msg=>head+`<small class="r256-pattern-note">${esc(msg)}</small>`+tail;
+ if(t?.reason||t?.pending||!Array.isArray(t?.bars))return bad(t?.reason||'日K／公司行動待核對');
+ const bars=t.bars.filter(b=>b[0]<=c.date),last=bars.at(-1),close=Number(c.close),recent=bars.slice(-60);
+ if(!last||last[0]!==c.date||!Number.isFinite(close)||Math.abs(Number(last[4])-close)>Math.max(1e-6,close*1e-8)||recent.length<2||!recent.every((b,i)=>r129ValidCandle(b)&&r211HoldingDate(b[0])&&(!i||(b[0]>recent[i-1][0]&&Math.abs(Number(b[4])/Number(recent[i-1][4])-1)<=.105))))return bad('日K日期／價量待核對');
+ const exact=a=>Array.isArray(sessions)&&sessions.filter(d=>d>=a[0][0]&&d<=c.date).join('|')===a.map(b=>b[0]).join('|');
+ const long=r217LongDouble(c,bars,sessions),shortBars=bars.slice(-80),short=Number(last[5])>0&&shortBars.length>=55&&exact(shortBars)?r202Pattern(shortBars,c.date,close):null;
+ const rows=r256PatternCandidates(long,short).filter(x=>bars.some(b=>b[0]===x.startDate)).map(x=>({x,svg:r203PatternChart(bars,x)})).filter(r=>r.svg);
+ const cover=[24,60,120].filter(n=>long.coverage[n]==='checked');
+ const checked=cover.length>0||short?.status==='ok'||short?.status==='none';
+ const caption=cover.length?cover.join('／')+'日'+(short?'・近期形態':''):(short?'近期形態':'交易日待核對');
+ const one=({x,svg})=>`<div class="r256-pattern-row"><div class="r256-pattern-meta"><strong>${esc(x.type)}</strong><small>${esc(x.phase)}</small><small>${x.windows?.length?esc(x.windows.join('／')+'日'):'近期日K'}</small><small>${x.neck!=null?'頸線 '+r194Price(x.neck):'上 '+r194Price(x.upper)+'／下 '+r194Price(x.lower)}</small></div>${svg}</div>`;
+ const fallback=`<div class="r256-pattern-row"><div class="r256-pattern-meta"><strong>${Number(last[5])===0?'無成交待確認':checked?'尚無明確型態':'型態待核對'}</strong><small>近 ${recent.length} 根日K</small></div>${r256RecentChart(recent)}</div>`;
+ return head+`<small class="r256-pattern-note">${esc(c.date+'｜'+caption)}${rows.length?'｜研究候選':''}</small>${rows.length?rows.map(one).join(''):fallback}`+tail;
+}
 function r251ResearchMini(c){
- const ins=r208Institution(c),t=r201TechnicalInput(c),x=r217LongDouble(c,t.reason?null:t.bars,r214Sessions?.dates),rows=(x?.candidates||[]).filter((v,i,a)=>a.findIndex(y=>y.type===v.type)===i);
+ const ins=r208Institution(c),t=r201TechnicalInput(c);
  const seen=new Map();for(const n of [60,120,240]){const b=c.bars?.slice(-n-1,-1),valid=Array.isArray(b)&&b.length===n&&c.bars.at(-1)?.[0]===c.date&&Math.abs(Number(c.bars.at(-1)[4])-Number(c.close))<=.001&&!c.possiblePriceAdjustment&&r222DefenseWindow(c.bars,n+1)&&b.every(r129ValidCandle);if(!valid){seen.set('missing'+n,{windows:[n],bar:null});continue;}const v=b.reduce((a,z)=>Number(z[5])>Number(a[5])?z:a),old=seen.get(v[0]);if(old)old.windows.push(n);else seen.set(v[0],{windows:[n],bar:v});}
- return `<div class="r251-research r252-research r254-research"><section class="r164-panel"><b>多週期型態</b>${rows.length?rows.map(v=>`<div class="r251-simple"><b>${esc(v.type)}</b><span>${v.neck==null?r194Price(v.upper)+'／'+r194Price(v.lower):r194Price(v.neck)}</span><small>${esc(v.phase)}</small></div>`).join(''):'<small>無符合或待核對</small>'}</section><section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?r164Fmt(Number(v[5])):'—'}</b></div>`).join('')}</section></div>`;
+ return `<div class="r251-research r252-research r254-research">${r256PatternPanel(c,t,r214Sessions?.dates)}<section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?r164Fmt(Number(v[5])):'—'}</b></div>`).join('')}</section></div>`;
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -7004,8 +7034,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R255-20261206-dynamic-signals';
- const BUILD_LABEL='r255 · 動態技術訊號';
+ const BUILD_ID='R256-20261206-pattern-charts';
+ const BUILD_LABEL='r256 · 多週期型態圖';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
