@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R254-20261206-reference-stock */
+/* CHAOPAN_RADAR_BUILD: R255-20261206-dynamic-signals */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4249,9 +4249,16 @@ function r254TechCells(m,base){
 }
 function r254LevelShort(name){return name.replace(/平盤情境/g,"今日收盤").replace(/黃金交叉參考/g,"金叉").replace(/死亡交叉參考/g,"死叉").replace(/反彈壓力/g,"反彈壓力");}
 function r254PrimaryShort(title){return /反彈減碼.*開高失敗/.test(title)?"反彈減碼觀察":r253ActionShort(title);}
+// R255: expose every existing scenario trigger, without repeating the price or a represented tile.
+function r255ExtraSignals(tags,cells){
+ const covered=new Set((cells||[]).map(z=>z.n+z.v));
+ for(const z of cells||[]){if(z.n==='量'&&z.v==='價滯')covered.add('量增價滯');if(z.n==='量'&&z.v==='長上影')covered.add('放量長上影');}
+ return [...new Set(tags||[])].filter(z=>!covered.has(z));
+}
 function r254RowMarkup(r,base,net,plan,risk,close){
  const tags=r252Signals(r.x.m,base,r.events),label=r252Outcome(r.x,r.events,net,plan,risk),cells=r254TechCells(r.x.m,base);
- return `<button type="button" class="r252-row r254-row ${r164PctColor(r.p-close)} ${r.p===close?'r254-flat':''}" data-price="${r.p}" aria-pressed="false" aria-label="${esc(r164Fmt(r.p)+' '+r.name+' '+tags.join('、')+' '+label)}" title="${esc(label+'｜'+tags.join('・'))}"><div class="r254-level">${esc(r254LevelShort(r.name))}</div><div class="r254-price"><b>${r164Fmt(r.p)}</b><small>${r164Pct(r.pct)}</small></div>${cells.map(z=>`<div class="r254-tech ${z.tone}"><small>${z.n}</small><strong><i>${z.icon}</i>${z.v}</strong></div>`).join('')}</button>`;
+ const extras=r255ExtraSignals(tags,cells);
+ return `<button type="button" class="r252-row r254-row ${r164PctColor(r.p-close)} ${r.p===close?'r254-flat':''}" data-price="${r.p}" aria-pressed="false" aria-label="${esc(r164Fmt(r.p)+' '+r.name+' '+tags.join('、')+' '+label)}" title="${esc(label+'｜'+tags.join('・'))}"><div class="r254-level">${esc(r254LevelShort(r.name))}</div><div class="r254-price"><b>${r164Fmt(r.p)}</b><small>${r164Pct(r.pct)}</small></div>${cells.map(z=>`<div class="r254-tech ${z.tone}"><small>${z.n}</small><strong><i>${z.icon}</i>${z.v}</strong></div>`).join('')}${extras.length?`<div class="r255-extra-grid">${extras.map(z=>`<div class="r255-extra-cell"><span>${esc(z)}</span></div>`).join('')}</div>`:''}</button>`;
 }
 function r254ActionBand(label){const a=/防守失守|出場/.test(label)?3:/減碼|轉弱|保護|走弱|風險/.test(label)?2:/突破待確認|續攻|續抱/.test(label)?0:1;return ['續攻','震盪','減碼','防守'].map((n,i)=>`<span class="r254-band-${i} ${i===a?'active':''}" ${i===a?'aria-current="true"':''}>${['↗','≈','↘','◇'][i]} ${n}</span>`).join('');}
 function r252Pnl(net){return net?`<b class="${r164PctColor(net.net)}">${r231Money(net.net)}</b><span class="${r164PctColor(net.net)}">${r164Pct(net.pct)}</span>`:'<b>—</b>';}
@@ -6997,8 +7004,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R254-20261206-reference-stock';
- const BUILD_LABEL='r254 · 原圖版型';
+ const BUILD_ID='R255-20261206-dynamic-signals';
+ const BUILD_LABEL='r255 · 動態技術訊號';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
