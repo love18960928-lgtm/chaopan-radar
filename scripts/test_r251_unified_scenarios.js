@@ -1,0 +1,21 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const src=fs.readFileSync(path.join(__dirname,'../app-detail-swipe-v222.js'),'utf8');
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null},setItem(){},removeItem(){}},setTimeout(){},clearTimeout(){},Intl};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(src,ctx);
+let count=0;function t(n,f){f();console.log('PASS',n);count++}
+const bars=Array.from({length:100},(_,i)=>{const d=new Date(Date.UTC(2026,7,1+i)).toISOString().slice(0,10),p=3500+i*3.5;return [d,p,p+20,p-20,p,10000+i]});bars.at(-1)[1]=3850;bars.at(-1)[2]=3870;bars.at(-1)[3]=3830;bars.at(-1)[4]=3850;
+const c={date:bars.at(-1)[0],market:'上市',close:3850},lim=ctx.r164LimitBand(c),levels={up:4050,down:3835};
+const get=(p,ratio=1,shape='direct')=>ctx.r251Scenario(c,bars,lim,p,ratio,shape,levels);
+t('21 scenarios, legally rounded, exact limits, monotonic',()=>{let a=ctx.r251Prices(c,lim);assert.equal(a.length,21);assert.equal(a[0].p,3465);assert.equal(a[10].p,3850);assert.equal(a[20].p,4235);assert(a.every((x,i)=>i===0||x.p>=a[i-1].p));assert(a.every(x=>ctx.r213SnapFor(c,x.p,'down')===x.p));});
+t('recompute each close, metrics change',()=>{const a=get(3500),b=get(4200);assert(a&&b);assert(b.m.rsi>a.m.rsi);assert(b.m.hist>a.m.hist);assert(b.m.k>a.m.k);assert(b.m.ma[2]>a.m.ma[2]);});
+t('volume changes with ratio, OBV changes',()=>{const a=get(4050,.7),b=get(4050,1.5);assert(b.v>a.v);assert(b.m.obvDelta>a.m.obvDelta);assert(Math.abs(b.m.ratio-1.5)<.001)});
+t('shadow geometry and KD differ at same close',()=>{const a=get(4050,1.5),b=get(4050,1.5,'upper');assert(b.h>a.h);assert(b.m.k<a.m.k);assert.equal(b.p,a.p);});
+t('lower wick valid, upper capped by band',()=>{const a=get(3465,1,'lower'),b=get(4235,1,'upper');assert.equal(a.l,3465);assert.equal(b.h,4235);});
+t('high volume flat price does not certify breakout',()=>{const a=get(3850,1.5);assert(a.m.stall);assert.equal(a.label,'轉弱／保護觀察')});
+t('structural defense wins even on lower wick',()=>{assert.equal(get(3800,1.5,'lower').label,'防守失守觀察')});
+t('invalid price and unknown volume rejected',()=>{assert.equal(get(4400),null);assert.equal(get(4001),null);assert.equal(get(4000,2),null)});
+t('research never changes existing risk or loss to profit',()=>{const a=get(3850,1.5).m;assert.equal(ctx.r251Readout(a,'減碼警戒',{net:100}).title,'減碼警戒');assert.equal(ctx.r251Readout(a,'偏多續抱觀察',{net:-1}).title,'轉弱觀察（研究）');assert.equal(ctx.r251Readout(a,'偏多續抱觀察',{net:100},true).title,'偏多續抱觀察')});
+t('stale scenario blocked',()=>{assert(!ctx.r251ScenarioMarkup(c,{ok:true,fresh:false}).includes('r251-table'));assert.equal(ctx.r251Prices(c,null).length,0)});
+t('no mutation of original bars',()=>{const before=JSON.stringify(bars);get(4050,1.5,'upper');assert.equal(JSON.stringify(bars),before)});
+t('no synthetic data on main chart',()=>{assert(src.includes('r251Scenario(c,t.bars,lim'));assert(src.includes('r235BindScenario(card,c,r164Data(c))'));assert(src.includes('r251RefreshScenario(card,c,data,cost,qty,fees,a)'));});
+console.log(`${count}/${count} passed`);
