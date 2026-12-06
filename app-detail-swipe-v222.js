@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R252-20261206-compact-stock */
+/* CHAOPAN_RADAR_BUILD: R254-20261206-reference-stock */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4191,7 +4191,7 @@ function r251MarketLights(c){
 function r251ResearchMini(c){
  const ins=r208Institution(c),t=r201TechnicalInput(c),x=r217LongDouble(c,t.reason?null:t.bars,r214Sessions?.dates),rows=(x?.candidates||[]).filter((v,i,a)=>a.findIndex(y=>y.type===v.type)===i);
  const seen=new Map();for(const n of [60,120,240]){const b=c.bars?.slice(-n-1,-1),valid=Array.isArray(b)&&b.length===n&&c.bars.at(-1)?.[0]===c.date&&Math.abs(Number(c.bars.at(-1)[4])-Number(c.close))<=.001&&!c.possiblePriceAdjustment&&r222DefenseWindow(c.bars,n+1)&&b.every(r129ValidCandle);if(!valid){seen.set('missing'+n,{windows:[n],bar:null});continue;}const v=b.reduce((a,z)=>Number(z[5])>Number(a[5])?z:a),old=seen.get(v[0]);if(old)old.windows.push(n);else seen.set(v[0],{windows:[n],bar:v});}
- return `<div class="r251-research r252-research"><section class="r164-panel"><b>多週期型態</b>${rows.length?rows.map(v=>`<div class="r251-simple"><b>${esc(v.type)}</b><span>${v.neck==null?r194Price(v.upper)+'／'+r194Price(v.lower):r194Price(v.neck)}</span><small>${esc(v.phase)}</small></div>`).join(''):'<small>無符合或待核對</small>'}</section><section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?r164Fmt(Number(v[5])):'—'}</b></div>`).join('')}</section></div>`;
+ return `<div class="r251-research r252-research r254-research"><section class="r164-panel"><b>多週期型態</b>${rows.length?rows.map(v=>`<div class="r251-simple"><b>${esc(v.type)}</b><span>${v.neck==null?r194Price(v.upper)+'／'+r194Price(v.lower):r194Price(v.neck)}</span><small>${esc(v.phase)}</small></div>`).join(''):'<small>無符合或待核對</small>'}</section><section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?r164Fmt(Number(v[5])):'—'}</b></div>`).join('')}</section></div>`;
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -4228,11 +4228,37 @@ function r252Outcome(x,events,net,plan,risk){
  if(risk?.status==='unknown'||risk?.status==='watch')return '方向待確認';
  return x.label;
 }
+function r253ActionShort(label){return ({'反彈減碼觀察':'反彈減碼','獲利保護觀察':'獲利保護','減碼觀察':'減碼觀察','防守失守觀察':'防守失守','突破待確認':'突破待確認','放量走弱觀察':'放量走弱','方向待確認':'待確認','轉弱／保護觀察':'轉弱警戒','越關待動能':'待動能','越關待量':'待量','震盪觀察':'震盪','反彈觀察':'反彈觀察'})[label]||label;}
+function r253ActionTone(label){return /防守失守|減碼|轉弱|走弱|出場/.test(label)?'risk':/突破|續攻|續抱/.test(label)?'up':'watch';}
+function r253RowMarkup(r,base,net,plan,risk,close){
+ const tags=r252Signals(r.x.m,base,r.events),label=r252Outcome(r.x,r.events,net,plan,risk),tone=r253ActionTone(label),fmt=r164Fmt;
+ return `<button type="button" class="r252-row r253-row ${r164PctColor(r.p-close)}" data-price="${r.p}" aria-pressed="false" aria-label="${esc(fmt(r.p)+' '+r.name+' '+tags.join('、')+' '+label)}"><div class="r253-price"><b>${fmt(r.p)}</b><small>${r164Pct(r.pct)}</small></div><div class="r253-technical"><b>${esc(r.name)}</b><div class="r253-tags">${tags.length?tags.map(tag=>`<span class="r253-tag">${esc(tag.replace('黃金交叉','金叉').replace('死亡交叉','死叉'))}</span>`).join(''):'<span class="r253-none">—</span>'}</div></div><div class="r253-action ${tone}" title="${esc(label)}">${esc(r253ActionShort(label))}</div></button>`;
+}
+// R254: approved reference layout. Each price has four computed technical cells; full signals in selected panel.
+function r254TechCells(m,base){
+ if(!m)return ['KD','MACD','量','布林'].map(n=>({n,icon:'—',v:'待核對',tone:'neutral'}));
+ const cross=(a,b)=>a<=0&&b>0?'金叉':a>=0&&b<0?'死叉':'';
+ const kd=base?cross(base.k-base.d,m.k-m.d):'',macd=base?cross(base.hist,m.hist):'';
+ const kdV=kd||(m.k>=80&&m.d>=80?'高檔':m.k<=20&&m.d<=20?'低檔':m.k>m.d?'偏強':m.k<m.d?'偏弱':'持平');
+ const macdV=macd||(m.hist>m.prev?'增強':m.hist<m.prev?'降溫':m.hist>0?'多方':m.hist<0?'空方':'持平');
+ const volV=!Number.isFinite(m.ratio)?'待核對':m.stall?'價滯':m.shadow?'長上影':m.ratio>=1.3?'放量':m.ratio<=.8?'量縮':'一般';
+ const bollV=m.pos==null?'待核對':m.pos>=10?'上軌':m.pos<=-10?'下軌':m.pos>=5?'近上軌':m.pos<=-5?'近下軌':m.pos>0?'中上':m.pos<0?'中下':'中軌';
+ const tone=v=>['金叉','偏強','增強','多方','中上'].includes(v)?'up':['死叉','偏弱','降溫','空方','下軌','近下軌','中下','長上影'].includes(v)?'risk':['高檔','低檔','價滯','上軌','近上軌','放量','量縮'].includes(v)?'watch':'neutral';
+ const ico=v=>({金叉:'⊕',死叉:'×',高檔:'⌃',低檔:'⌄',偏強:'↗',偏弱:'↘',增強:'↗',降溫:'↘',多方:'↗',空方:'↘',價滯:'↔',長上影:'!',放量:'▥',量縮:'▂',一般:'▤',上軌:'⌒',近上軌:'⌒',下軌:'∪',近下軌:'∪',中上:'—',中下:'—',中軌:'—'})[v]||'→';
+ return [['KD',kdV],['MACD',macdV],['量',volV],['布林',bollV]].map(([n,v])=>({n,v,icon:ico(v),tone:tone(v)}));
+}
+function r254LevelShort(name){return name.replace(/平盤情境/g,"今日收盤").replace(/黃金交叉參考/g,"金叉").replace(/死亡交叉參考/g,"死叉").replace(/反彈壓力/g,"反彈壓力");}
+function r254PrimaryShort(title){return /反彈減碼.*開高失敗/.test(title)?"反彈減碼觀察":r253ActionShort(title);}
+function r254RowMarkup(r,base,net,plan,risk,close){
+ const tags=r252Signals(r.x.m,base,r.events),label=r252Outcome(r.x,r.events,net,plan,risk),cells=r254TechCells(r.x.m,base);
+ return `<button type="button" class="r252-row r254-row ${r164PctColor(r.p-close)} ${r.p===close?'r254-flat':''}" data-price="${r.p}" aria-pressed="false" aria-label="${esc(r164Fmt(r.p)+' '+r.name+' '+tags.join('、')+' '+label)}" title="${esc(label+'｜'+tags.join('・'))}"><div class="r254-level">${esc(r254LevelShort(r.name))}</div><div class="r254-price"><b>${r164Fmt(r.p)}</b><small>${r164Pct(r.pct)}</small></div>${cells.map(z=>`<div class="r254-tech ${z.tone}"><small>${z.n}</small><strong><i>${z.icon}</i>${z.v}</strong></div>`).join('')}</button>`;
+}
+function r254ActionBand(label){const a=/防守失守|出場/.test(label)?3:/減碼|轉弱|保護|走弱|風險/.test(label)?2:/突破待確認|續攻|續抱/.test(label)?0:1;return ['續攻','震盪','減碼','防守'].map((n,i)=>`<span class="r254-band-${i} ${i===a?'active':''}" ${i===a?'aria-current="true"':''}>${['↗','≈','↘','◇'][i]} ${n}</span>`).join('');}
 function r252Pnl(net){return net?`<b class="${r164PctColor(net.net)}">${r231Money(net.net)}</b><span class="${r164PctColor(net.net)}">${r164Pct(net.pct)}</span>`:'<b>—</b>';}
 function r252Card(c){
  const code=String(c.code||'');let cost='',qty='',mode='medium';try{cost=localStorage.getItem('chaopan-r82-cost-'+code)||'';qty=localStorage.getItem('chaopan-r91-qty-'+code)||'';mode=localStorage.getItem('chaopan-r92-mode-'+code)||'medium';}catch(_){}
  if(!['short','medium','long'].includes(mode))mode='medium';
- return `<section class="r164-board r252-card" data-code="${esc(code)}"><div class="r252-top"><div><small>${esc(c.date||'—')} 盤後</small><div class="r252-metrics"></div></div><button type="button" class="r167-index-open r252-market">大盤K ${r251MarketLights(c)}</button></div><div class="r252-main" aria-live="polite"></div><section class="r252-holding"><div class="r252-inputs"><label>成本價<input class="r82-cost-input" type="number" min="0" step="any" inputmode="decimal" value="${esc(cost)}" placeholder="元"></label><label>股數<input class="r91-qty-input" type="number" min="1" step="1" inputmode="numeric" value="${esc(qty)}" placeholder="股"></label><div><small>淨損益</small><div class="r252-pnl"></div></div></div><div class="r252-mode"></div><select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線 5／10日</option><option value="medium" ${mode==='medium'?'selected':''}>中期 20日</option><option value="long" ${mode==='long'?'selected':''}>長期 60日</option></select><div hidden class="r252-stored-fees"><input class="r228-total"><input class="r228-fee" value="0.1425"><input class="r228-tax" value="0.3"><input class="r231-received"></div></section><section class="r252-scenarios"><b>隔日關鍵價位／綜合判斷</b><div class="r252-volume"></div><div class="r252-controls"><label>假設全天量比<select class="r251-ratio"><option value="0.7">0.7倍</option><option value="1" selected>1.0倍</option><option value="1.3">1.3倍</option><option value="1.5">1.5倍</option></select></label><label>假設K棒<select class="r251-shape"><option value="direct">直接漲跌</option><option value="upper">衝高回落</option><option value="lower">下探回升</option></select></label></div><div class="r252-rows"></div><small>假設收盤・待量價確認</small></section><section class="r252-selected"><b>選價試算</b><div class="r252-result" aria-live="polite">請選價位</div></section></section>`;
+ return `<section class="r164-board r252-card" data-code="${esc(code)}"><div class="r252-top"><small>${esc(c.date||'—')} 盤後</small><button type="button" class="r167-index-open r252-market">大盤K ${r251MarketLights(c)}</button><div class="r254-topline"><div class="r252-metrics"></div><div class="r252-main" aria-live="polite"></div></div></div><section class="r252-holding"><div class="r252-inputs"><label>成本價<input class="r82-cost-input" type="number" min="0" step="any" inputmode="decimal" value="${esc(cost)}" placeholder="元"></label><label>股數<input class="r91-qty-input" type="number" min="1" step="1" inputmode="numeric" value="${esc(qty)}" placeholder="股"></label><div><small>淨損益</small><div class="r252-pnl"></div></div><div class="r254-mode-cell"><small>模式</small><div class="r252-mode"></div></div></div><details class="r254-period"><summary>持有週期</summary><select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線 5／10日</option><option value="medium" ${mode==='medium'?'selected':''}>中期 20日</option><option value="long" ${mode==='long'?'selected':''}>長期 60日</option></select></details><div hidden class="r252-stored-fees"><input class="r228-total"><input class="r228-fee" value="0.1425"><input class="r228-tax" value="0.3"><input class="r231-received"></div></section><section class="r252-scenarios"><div class="r254-scenario-head"><b>隔日漲跌情勢</b><div class="r252-volume"></div></div><details class="r254-assumptions"><summary>假設收盤｜量比・K棒</summary><div class="r252-controls"><label>假設全天量比<select class="r251-ratio"><option value="0.7">0.7倍</option><option value="1" selected>1.0倍</option><option value="1.3">1.3倍</option><option value="1.5">1.5倍</option></select></label><label>假設K棒<select class="r251-shape"><option value="direct">直接漲跌</option><option value="upper">衝高回落</option><option value="lower">下探回升</option></select></label></div></details><div class="r252-rows"></div><div class="r254-band" aria-label="選價操作方向"></div><small class="r253-scenario-note">條件試算・非即時訊號</small></section><section class="r252-selected"><div class="r253-select-head"><b>選價試算</b><select class="r253-price-select" aria-label="選擇隔日價格"><option value="">—</option></select></div><div class="r252-result" aria-live="polite">請選價位</div></section></section>`;
 }
 function r252Bind(root,c){
  const $q=s=>root.querySelector(s),input=$q('.r82-cost-input'),qtyInput=$q('.r91-qty-input'),mode=$q('.r92-mode'),ratio=$q('.r251-ratio'),shape=$q('.r251-shape');
@@ -4247,28 +4273,34 @@ function r252Bind(root,c){
  let rows=[],pick=null,plan=null,fees={},cost=NaN,qty=NaN;
  const readFees=r228BindFees(root,code,'stock',()=>JSON.stringify([input.value,qtyInput.value]),()=>refresh(false));
  const fmt=v=>Number.isFinite(v)?r164Fmt(v):'—';
- const cell=(n,v)=>`<div><small>${n}</small><b>${esc(v)}</b></div>`;
- $q('.r252-metrics').innerHTML=base?[cell('MACD',base.hist>0?'多方':base.hist<0?'空方':'持平'),cell('KD',base.k.toFixed(1)+'／'+base.d.toFixed(1)),cell('VOL',base.ratio.toFixed(2)+'倍'),cell('布林',base.width<base.oldWidth?'收斂':base.width>base.oldWidth?'開口':'持平'),cell('RSI',base.rsi.toFixed(1))].join(''):'<small>技術待核對</small>';
+ const cell=(n,v,t='neutral',hint='')=>`<div class="r253-metric ${t}"><small>${n}</small><b>${esc(v)}</b>${hint?`<span>${esc(hint)}</span>`:''}</div>`;
+ const topCells=base?[['MACD',base.hist>base.prev?'↗':'↘',base.hist>base.prev?'回升':base.hist<base.prev?'降溫':'持平',base.hist>base.prev?'up':base.hist<base.prev?'risk':'neutral'],['KD',base.k>base.d?'↗':base.k<base.d?'↘':'→',base.k>base.d?'偏強':base.k<base.d?'偏弱':'持平',base.k>base.d?'up':base.k<base.d?'risk':'neutral'],['VOL','▥',base.ratio>=1.3?'放量':base.ratio<=.8?'量縮':'一般',base.ratio>=1.3||base.ratio<=.8?'watch':'neutral'],['布林',base.width<base.oldWidth?'›‹':'‹›',base.width<base.oldWidth?'收斂':base.width>base.oldWidth?'開口':'持平','watch']]:['MACD','KD','VOL','布林'].map(n=>[n,'—','待核對','neutral']);
+ $q('.r252-metrics').innerHTML=topCells.map(([n,i,v,t])=>`<div class="r254-topmetric ${t}"><small>${n}</small><i>${i}</i><b>${v}</b></div>`).join('');
  const early=r241EarlyVolume(vol.ok?vol:r247EarlyEvidence(c)),target=vol.ok&&vol.fresh?vol.nextTarget:null;
- $q('.r252-volume').innerHTML=`<span>早盤 <b>${fmt(early)}</b> 張</span><span>全天 <b>${fmt(target)}</b> 張</span><small>早盤10%研究參考・全天1.3倍</small>`;
+ $q('.r252-volume').innerHTML=`<span title="早盤10%研究參考；全天20日均量×1.3">▥ 早 ${fmt(early)}／全 ${fmt(target)} 張</span>`;
  function selected(){
   const row=rows.find(z=>z.p===pick);if(!row){$q('.r252-result').textContent='情境待核對';return;}
   const x=row.x,net=r228Net(cost,qty,row.p,fees),label=r252Outcome(x,row.events,net,plan,risk),modeLabel=net?.net>0?'獲利模式':net?.net<0?'未回本':net?'打平':'成本待輸入';
   const count=plan?.valid&&data.fresh?plan.shares??0:null;
-  $q('.r252-result').innerHTML=`<div class="r252-result-head"><b>${fmt(row.p)} 元</b><strong>${esc(label)}</strong></div><div class="r252-result-grid"><div><small>預估淨損益</small>${r252Pnl(net)}</div><div><small>持股模式</small><b>${modeLabel}</b><small>原策略已確認減碼 ${count===null?'—':fmt(count)} 股</small></div></div><small>假設量 ${fmt(x.v)} 張・未來情境／不含息</small>`;
+  $q('.r253-price-select').value=String(pick);
+  const tags=r252Signals(x.m,base,row.events);$q('.r254-band').innerHTML=r254ActionBand(label);
+  $q('.r252-result').innerHTML=`<div class="r252-result-head"><strong class="r253-action ${r253ActionTone(label)}">${esc(label)}</strong><span>${modeLabel}</span></div><div class="r252-result-grid"><div><small>預估淨損益</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b class="${net?r164PctColor(net.net):''}">${net?fmt(net.net/qty):'—'}</b><small>原策略減碼 ${count===null?'—':fmt(count)} 股</small></div></div><small class="r254-selected-tags">${tags.length?esc(tags.join('・')):'無新增訊號'}</small><small class="r253-scenario-note">假設量 ${fmt(x.v)} 張｜RSI ${x.m.rsi.toFixed(1)}｜不含息</small>`;
   root.querySelectorAll('.r252-row').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.price)===pick)));
  }
  function refresh(recalc){
   cost=input.value.trim()?Number(input.value):NaN;qty=qtyInput.value.trim()?Number(qtyInput.value):NaN;fees=readFees();const net=r228Net(cost,qty,c.close,fees),basis=r248CostBasis(cost,qty,fees);plan=r99Action(c,basis??NaN,qty,mode.value);
-  $q('.r252-pnl').innerHTML=r252Pnl(net);$q('.r252-mode').textContent=r234HoldingMode(net).label+(net?'｜回本 '+fmt(net.breakEven)+(fees.feeSource==='default'?'｜預設費率':''):'');
+  $q('.r252-pnl').innerHTML=r252Pnl(net);$q('.r252-mode').textContent=r234HoldingMode(net).label.replace('｜','／')+(net?'｜回本 '+fmt(net.breakEven):'');
   const d=r234AdaptiveMode(data,plan,vol,net,r176Advice(c,data),risk),readout=r251Readout(base,d.title,net,!!risk?.sellWarning||!!(plan?.valid&&plan.shares>0));
-  $q('.r252-main').innerHTML=`<small>綜合判斷</small><strong>${esc(readout.title)}</strong>${base&&readout.notes.length?`<span>${esc(readout.notes.join('・'))}</span>`:''}`;
+  $q('.r252-main').innerHTML=`<small>綜合判斷</small><strong>${esc(r254PrimaryShort(readout.title))}</strong>`;
   try{for(const [k,v,ok] of [['chaopan-r82-cost-',cost,Number.isFinite(cost)&&cost>0],['chaopan-r91-qty-',qty,Number.isSafeInteger(qty)&&qty>0&&qty<=1e8]])if(ok)localStorage.setItem(k+code,String(v));else localStorage.removeItem(k+code);localStorage.setItem('chaopan-r92-mode-'+code,mode.value);}catch(_){}
   if(!valid||!base){$q('.r252-rows').textContent='日K／量能待核對';$q('.r252-result').textContent='—';return;}
+  $q('.r254-assumptions summary').textContent='假設 '+ratio.options[ratio.selectedIndex].text+'・'+shape.options[shape.selectedIndex].text;
   if(recalc||!rows.length)rows=keys.map(k=>{const x=r251Scenario(c,t.bars,lim,k.p,Number(ratio.value),shape.value,levels);const events=x?r252PatternEvents(c,t.bars,x,pattern,r214Sessions?.dates):[];return {...k,x,events};}).filter(r=>r.x);
-  $q('.r252-rows').innerHTML=rows.map(r=>{const n=r228Net(cost,qty,r.p,fees),tags=r252Signals(r.x.m,base,r.events);return `<button type="button" class="r252-row ${r164PctColor(r.p-data.close)}" data-price="${r.p}"><div><b>${fmt(r.p)}</b><small>${r164Pct(r.pct)}</small></div><div><b>${esc(r.name)}</b><span>${esc(tags.join('・')||'無新增警訊')}</span><strong>${esc(r252Outcome(r.x,r.events,n,plan,risk))}</strong></div></button>`;}).join('');
+  $q('.r252-rows').innerHTML=rows.map(r=>r254RowMarkup(r,base,r228Net(cost,qty,r.p,fees),plan,risk,data.close)).join('');
+  $q('.r253-price-select').innerHTML=rows.map(r=>`<option value="${r.p}">${fmt(r.p)} 元</option>`).join('');
   if(!rows.some(r=>r.p===pick))pick=rows.find(r=>r.p===data.close)?.p??rows[0]?.p;root.querySelectorAll('.r252-row').forEach(b=>b.onclick=()=>{pick=Number(b.dataset.price);selected();});selected();
  }
+ $q('.r253-price-select').onchange=()=>{pick=Number($q('.r253-price-select').value);selected();};
  input.oninput=qtyInput.oninput=()=>refresh(false);mode.onchange=()=>refresh(false);ratio.onchange=shape.onchange=()=>refresh(true);refresh(true);
 }
 
@@ -4294,7 +4326,7 @@ function nextSessionDefenseCard(c){
  const priceLimits=data.fresh?r164LimitBand(c):null;
  return `<section class="r82-decision r91-decision r164-board r165-reference r176-main-card" data-code="${esc(code)}" aria-label="明日持股操作同頁圖形總覽">
  <div class="r176-main-banner"><span>${data.fresh?'明日持股操作':state.mode==='demo'?'示範持股觀察':'持股觀察｜資料待核對'}</span><strong><span class="r174-auto-mode" aria-live="polite">待核對</span></strong></div>
- <div class="r176-banner-date">${esc(c?.date||'日期待核對')} 盤後 · R252 ｜ 持有週期 <select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線（5／10日）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
+ <div class="r176-banner-date">${esc(c?.date||'日期待核對')} 盤後 · R254 ｜ 持有週期 <select class="r92-mode" aria-label="持有週期"><option value="short" ${mode==='short'?'selected':''}>短線（5／10日）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
  ${r164MABox(c,data)}
  <div class="r176-top-position"><section class="r164-panel r164-position"><div class="r164-inputs">
   <label>成本（元）<input class="r82-cost-input" type="number" inputmode="decimal" min="0" step="any" value="${esc(cost)}" placeholder="成本" /></label>
@@ -4435,7 +4467,7 @@ function arrangeR41Detail(c){
  const head=root.querySelector(':scope > .detail-title');
  if(head){
   const marketChange=numeric(c.changePct),quoteClass=r164PctColor(marketChange);
-  head.classList.add('r164-detail-heading','r176-detail-heading');
+  head.classList.add('r164-detail-heading','r176-detail-heading','r254-heading');
   const industryLabel=String(c.industry||c.fundamentals?.industry||'').trim();
   head.innerHTML=`<div class="r164-heading-id" id="modalTitle">${esc(c.code)} ${esc(c.name)}${industryLabel?`<span class="r169-industry">${esc(industryLabel)}</span>`:''}</div><div class="r164-heading-quote"><strong>${price(c.close)}</strong><small class="${quoteClass}">${pct(c.changePct)}</small></div>`;
  }
@@ -6608,7 +6640,7 @@ function renderR177EtfDetail(r){
  const note=date?`${date}｜${bars.length}根日K｜證交所 STOCK_DAY｜未經除息還原${state.payload?.asOf&&date<state.payload.asOf?'｜資料較個股盤後舊':''}${r177EtfError?'｜'+r177EtfError:''}`:'ETF資料待核對';
  content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading"><div class="r164-heading-id"><small>ETF ANALYSIS / 上市 · R249</small>${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r182-etf" data-etf-id="${esc(code)}">
  <style>#modalContent .r182-etf .r182-unit{font:inherit;background:#092a38;color:#dffaff;border:1px solid #4f91a1;border-radius:6px;max-width:100%;padding:3px}#modalContent .r182-etf .r176-risk-layout .r174-warning-cells{grid-template-columns:repeat(2,minmax(0,1fr))}#modalContent .r182-etf .r182-range{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}#modalContent .r182-etf .r182-range button{background:#10384b;border:1px solid #37788d;border-radius:7px;color:#dffaff;padding:6px 12px}#modalContent .r182-etf .r182-range .active{background:#36ceb8;color:#05242f}#modalContent .r182-etf .r182-chart svg{width:100%;height:auto}#modalContent .r182-etf .r182-qty{font-size:11px;min-width:0;width:100%;box-sizing:border-box}#modalContent .r182-etf .r182-note{font-size:10px;color:#a9c6d0;overflow-wrap:anywhere}</style>
- <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R252 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（MA5）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
+ <section class="r164-board r165-reference r176-main-card"><div class="r176-main-banner"><span>${fresh?'明日持股操作':'歷史持股觀察'}</span><strong>ETF觀察｜<span class="r182-auto">待輸入</span></strong></div><div class="r176-banner-date">${esc(date||'日期待核對')} 盤後 · R254 ｜持有週期 <select class="r92-mode r182-mode"><option value="short" ${mode==='short'?'selected':''}>短線（MA5）</option><option value="medium" ${mode==='medium'?'selected':''}>中期（20日）</option><option value="long" ${mode==='long'?'selected':''}>長期（60日）</option></select></div>
  ${!fresh?`<div role="status" style="color:#ffd25e;font-size:12px;padding:6px 0">⚠ ETF ${esc(date||'日期未知')}｜${expected?'個股盤後 '+esc(expected):'最新交易日待核對'}；僅供歷史參考，暫停明日操作判斷。</div>`:''}
  ${r182EtfMaStrip(m)}
  <div class="r176-top-position"><section class="r164-panel r164-position"><div class="r164-inputs"><label>成本（元）<input class="r182-cost" type="number" min="0" step="any" inputmode="decimal" value="${esc(cost)}" placeholder="成本"></label><label>數量 <select class="r182-unit"><option value="shares" ${unit==='shares'?'selected':''}>股</option><option value="lots" ${unit==='lots'?'selected':''}>張</option></select><input class="r182-qty" type="number" min="1" step="1" inputmode="numeric" value="${esc(qty)}" placeholder="數量"></label></div><div class="r164-pnlbox r182-pnl" aria-live="polite"></div></section><section class="r164-panel r176-strategy"><small>持股狀態</small><strong class="r182-status">待輸入</strong></section></div>
@@ -6965,8 +6997,8 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R252-20261206-compact-stock';
- const BUILD_LABEL='r252 · 精簡操作';
+ const BUILD_ID='R254-20261206-reference-stock';
+ const BUILD_LABEL='r254 · 原圖版型';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
  // R161: The static index.html has kept r50/r60-era labels even after
