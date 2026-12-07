@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R258-20261206-etf-compact-sync */
+/* CHAOPAN_RADAR_BUILD: R260-20261207-etf-calendar-refresh */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3456,13 +3456,38 @@ function r200CrossCells(model,label,unit){
 }
 // R201: known cash distributions only. No invented event or mutation of actual OHLC/P&L.
 // R223: reject malformed or contradictory cash-event records, rather than silently dropping them.
+// R259: verified official cash-event snapshot, scoped to 00406A; never override conflicting feed records.
+const R259_DIVIDEND_SOURCE='TWSE ETF dividend list checked 2026-12-06';
+const R259_00406A_CASH=Object.freeze([
+ ['2026-07-31','2026-08-26',0.128],['2026-09-02','2026-09-30',0.138],
+ ['2026-10-05','2026-11-02',0.138],['2026-11-03','2026-11-27',0.138],['2026-12-02','2026-12-29',0.138]
+].map(([exDate,payDate,amount])=>Object.freeze({exDate,payDate,amount,source:R259_DIVIDEND_SOURCE})));
+function r259OfficialCash(c,x){return String(c?.code)==='00406A'&&x?.source===R259_DIVIDEND_SOURCE&&R259_00406A_CASH.some(e=>e.exDate===x.exDate&&e.payDate===x.payDate&&e.amount===x.amount);}
+function r259MergeCash(r){
+ const day=r177EtfDate(r);if(String(r?.code)!=='00406A'||!day)return r;
+ const d=r.distributionDetail||{},old=r201CashEvents(r);if(old===null)return r;
+ const events=new Map(old.map(x=>[x.exDate,x])),conflicts=new Set(d.conflictDates||[]);
+ for(const e of R259_00406A_CASH){if(e.exDate>day)continue;const x=events.get(e.exDate);if(x&&(x.amount!==e.amount||x.payDate!==e.payDate)){conflicts.add(e.exDate);continue;}if(!x)events.set(e.exDate,e);}
+ const history=[...events.values()].sort((a,b)=>a.exDate.localeCompare(b.exDate));
+ if(!history.length)return r;
+ return {...r,distributionDetail:{...d,history,latest:history.at(-1),conflictDates:[...conflicts].sort()}};
+}
+// Volume is independent of cash-price adjustments; session and same-day quote checks still apply.
+function r259EtfVolume(c,fresh){
+ const bars=r177EtfBars({...c,latestDate:c.date});if(!fresh||!bars.length)return {};
+ const last=Number(bars.at(-1)[5]),out={early:Math.ceil(last*.1),last};
+ const mean=a=>a.reduce((s,b)=>s+Number(b[5]),0)/a.length;
+ if(r221SignalWindow(bars,20)&&bars.slice(-20).every(b=>Number(b[5])>0))out.target=Math.ceil(mean(bars.slice(-20))*1.3);
+ if(r221SignalWindow(bars,21)&&bars.slice(-21).every(b=>Number(b[5])>0))out.ratio=last/mean(bars.slice(-21,-1));
+ return out;
+}
 function r201CashEvents(c){
  const d=c?.distributionDetail;
  if(d==null)return [];
  if(typeof d!=='object'||Array.isArray(d)||(d.history!=null&&!Array.isArray(d.history))||(d.conflictDates!=null&&(!Array.isArray(d.conflictDates)||d.conflictDates.some(v=>!r177EtfDate({latestDate:v}))))||(d.nextExPending!=null&&!r177EtfDate({latestDate:d.nextExPending})))return null;
  const rows=[...(d.history||[]),...(d.latest!=null?[d.latest]:[])],events=new Map();
  for(const x of rows){
-  if(!x||!['SITCA open data 11109/160547','TWSE announcement 2026-10-30'].includes(x.source)||!r177EtfDate({latestDate:x.exDate})||!r177EtfDate({latestDate:x.payDate})||x.payDate<x.exDate||!r194ValidPrice(x.amount))return null;
+  if(!x||(!['SITCA open data 11109/160547','TWSE announcement 2026-10-30'].includes(x.source)&&!r259OfficialCash(c,x))||!r177EtfDate({latestDate:x.exDate})||!r177EtfDate({latestDate:x.payDate})||x.payDate<x.exDate||!r194ValidPrice(x.amount))return null;
   const old=events.get(x.exDate);
   if(old&&(old.amount!==x.amount||old.payDate!==x.payDate))return null;
   events.set(x.exDate,x);
@@ -5764,7 +5789,8 @@ const R166IndexDaily=(()=>{
  function ensure(){
   if(typeof window==='undefined'||window.__RADAR_PREVIEW__)return promise;
   const expected=String(state.payload?.asOf||state.detail?.date||'');
-  if(running||(attempted&&(!validDate(expected)||get(expected)||Date.now()-lastAttempt<60000)))return promise;
+  const calendarReady=()=>Array.isArray(r214Sessions?.dates)&&(!validDate(expected)||r214Sessions.dates.includes(expected));
+  if(running||(attempted&&(calendarReady()&&(!validDate(expected)||get(expected))||Date.now()-lastAttempt<60000)))return promise;
   if(typeof fetch!=='function')return null;
   attempted=true;lastAttempt=Date.now();running=true;
   promise=(async()=>{
@@ -5778,7 +5804,7 @@ const R166IndexDaily=(()=>{
      try{
       const response=await fetch(url,{cache:'no-store',...(ctrl?{signal:ctrl.signal}:{})});
       if(!response.ok)throw Error('HTTP '+response.status);
-      if(install(await response.json())){lastError='';if(!validDate(expected)||get(expected))break;}
+      if(install(await response.json())){lastError='';if(calendarReady()&&(!validDate(expected)||get(expected)))break;}
       else lastError=error||'older index snapshot';
      }catch(e){lastError=String(e?.message||e).slice(0,90)}
      finally{if(timer!==null)clearTimeout(timer);}
@@ -6694,9 +6720,10 @@ function r258BindEtf(root,c,r,m,fresh){
  const income=r196BindIncome(root,r,m,ci,qi,ui);
  const readFees=r228BindFees(root,code,'ETF',()=>JSON.stringify([ci.value,qi.value,ui.value]),()=>refresh(false));
  const fmt=r164Fmt;
- const cells=r258TopCells(base);
+ const cells=r258TopCells(base),vol=r259EtfVolume(c,fresh);
+ if(!base&&Number.isFinite(vol.ratio))cells[2]=['VOL','▥',vol.ratio.toFixed(2)+'倍',vol.ratio>=1.3||vol.ratio<=.8?'watch':'neutral'];
  q('.r252-metrics').innerHTML=cells.map(([n,i,v,t])=>`<div class="r254-topmetric ${t}"><small>${n}</small><i>${i}</i><b>${v}</b></div>`).join('');
- q('.r252-volume').innerHTML=`<span>▥ 早 ${fmt(model.early)}／全 ${fmt(model.target)} 張</span>`;
+ q('.r252-volume').innerHTML=`<span>▥ 早 ${fmt(model.early??vol.early)}／全 ${fmt(model.target??vol.target)} 張</span>`;
  function selected(){
   const row=rows.find(z=>z.p===pick),net=r228Net(cost,shares,pick,fees),label=r258EtfOutcome(row?.x,net,row?.events),cash=r231Received(net,fees.received);
   select.value=String(pick);q('.r254-band').innerHTML=row?r254ActionBand(label):'';
@@ -6720,16 +6747,37 @@ function r258BindEtf(root,c,r,m,fresh){
 }
 function renderR177EtfDetail(r){
  const content=$('#modalContent');if(!content||!r)return;r164EnsureStyle();
+ r=r259MergeCash(r);
  const m=r182EtfModel(r),{bars,date,close}=m,code=String(r.code||'').toUpperCase();
  const c={code,name:r.name,market:'上市',assetType:'ETF',date,close,bars,changePct:r.changePct,changeAmount:r.changeAmount,institutional:r190Institutional(r,date),distributionDetail:r.distributionDetail,possiblePriceAdjustment:r.possiblePriceAdjustment===true};
  const fresh=r189EtfFresh(date),research=r251ResearchMini(c);
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=makeFullChart();
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>R258</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>R260</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
  const root=content.querySelector('.r258-etf');r258BindEtf(root,c,r,m,fresh);
  root.querySelectorAll('[data-r182-days]').forEach(b=>b.onclick=()=>{state.chartDays=Number(b.dataset.r182Days);root.querySelector('.r182-chart').innerHTML=makeFullChart();root.querySelectorAll('[data-r182-days]').forEach(x=>x.classList.toggle('active',x===b));});
  root.querySelector('.r167-index-open')?.addEventListener('click',()=>globalThis.ChaopanHomeIndexR168?.open?.(c));
- if(typeof R166IndexDaily!=='undefined'&&!R166IndexDaily.get(date)&&!state.r182IndexPending){state.r182IndexPending=true;Promise.resolve(R166IndexDaily.ensure()).then(()=>{if(root.isConnected)root.querySelector('.r252-market').innerHTML='大盤K '+r251MarketLights(c)}).catch(()=>{}).finally(()=>{state.r182IndexPending=false});}
+ // R260: each open ETF subscribes to the in-flight calendar request. A changed
+ // session revision must rebuild the technical model, not just the market lights.
+ const revision=r214SessionRevision;
+ if(typeof R166IndexDaily!=='undefined'&&(!R166IndexDaily.get(date)||!r214Sessions?.dates?.includes(date))){
+  const current=()=>root.isConnected&&!$('#modalOverlay')?.hidden;
+  const update=()=>{
+   if(!current())return;
+   if(revision===r214SessionRevision){const market=root.querySelector('.r252-market');if(market)market.innerHTML='大盤K '+r251MarketLights(c);return;}
+   const active=document.activeElement;
+   if(active&&root.contains(active)&&active.matches('input,select,textarea')){active.addEventListener('blur',()=>setTimeout(update,0),{once:true});return;}
+   const sheet=$('#modalOverlay .sheet'),scroll=sheet?.scrollTop||0;
+   const prior=['.r251-ratio','.r251-shape','.r253-price-select'].map(sel=>[sel,root.querySelector(sel)?.value]);
+   const open=root.querySelector('.r254-assumptions')?.open;
+   renderR177EtfDetail(r);
+   const next=content.querySelector('.r258-etf');
+   for(const [sel,value] of prior){const el=next?.querySelector(sel);if(value&&el&&!el.hidden&&Array.from(el.options||[]).some(x=>x.value===value)){el.value=value;el.dispatchEvent(new Event('change'));}}
+   if(open&&next?.querySelector('.r254-assumptions'))next.querySelector('.r254-assumptions').open=true;
+   if(sheet)sheet.scrollTop=scroll;
+  };
+  Promise.resolve(R166IndexDaily.ensure()).then(update).catch(()=>{});
+ }
 }
 
 // r44.7 independent lookup: browsing stocks is NOT the same as being auto-qualified.
@@ -7062,7 +7110,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R258-20261206-etf-compact-sync';
+ const BUILD_ID='R260-20261207-etf-calendar-refresh';
  const BUILD_LABEL='r257 · ETF型態同步';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
