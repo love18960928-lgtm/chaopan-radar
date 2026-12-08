@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R267-20261208-period-pattern */
+/* CHAOPAN_RADAR_BUILD: R268-20261208-period-risk */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4355,7 +4355,7 @@ function r252Bind(root,c){
   const x=row.x,net=r228Net(cost,qty,row.p,fees),label=r252Outcome(x,row.events,net,plan,risk),modeLabel=net?.net>0?'獲利模式':net?.net<0?'未回本':net?'打平':'成本待輸入';
   const count=plan?.valid&&data.fresh?plan.shares??0:null;
   $q('.r253-price-select').value=String(pick);
-  const tags=r252Signals(x.m,base,row.events);if(label==='多週期壓力待確認')tags.push(...row.events.filter(e=>e.periodBlock).map(e=>e.type+' '+e.phase));$q('.r254-band').innerHTML=r254ActionBand(label);
+  const tags=r252Signals(x.m,base,row.events);tags.push(...row.events.filter(e=>e.periodBlock&&(label==='多週期壓力待確認'||e.phase.includes('（已收完）'))).map(e=>e.type+' '+e.phase));$q('.r254-band').innerHTML=r254ActionBand(label);
   $q('.r252-result').innerHTML=`<div class="r252-result-head"><strong class="r253-action ${r253ActionTone(label)}">${esc(label)}</strong><span>${modeLabel}</span></div><div class="r252-result-grid"><div><small>預估淨損益</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b class="${net?r164PctColor(net.net):''}">${net?fmt(net.net/qty):'—'}</b><small>原策略減碼 ${count===null?'—':fmt(count)} 股</small></div></div><small class="r254-selected-tags">${tags.length?esc(tags.join('・')):'無新增訊號'}</small><small class="r253-scenario-note">假設量 ${fmt(x.v)} 張｜RSI ${x.m.rsi.toFixed(1)}｜不含息</small>`;
   root.querySelectorAll('.r252-row').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.price)===pick)));
  }
@@ -4572,6 +4572,33 @@ function r267PatternMarkup(z){
  if(!p.rows.length)return `<small style="display:block;color:#a7c0cc">${esc(p.reason)}</small>`;
  return p.rows.map(x=>`<div class="r267-pattern r256-pattern-row"><div class="r256-pattern-meta"><strong style="color:#f5d16b">${esc(x.type)}</strong><small>${esc(x.phase)}｜研究</small><small>上 ${r164Fmt(x.upper)}／下 ${r164Fmt(x.lower)}</small></div>${r203PatternChart(z.series,x).replace('實際日K與形態上下緣',z.name+'與形態上下緣')}</div>`).join('');
 }
+// R268: completed-period risk observations, normalized per actual trading session.
+// These research conditions never certify distribution, a future close or an order.
+function r268PeriodRisk(complete,daily,isEtf){
+ const empty=reason=>({rows:[],reason});
+ if(!Array.isArray(complete)||complete.length<21)return empty('量價風險至少21根完整K；背離需55根');
+ if(!Array.isArray(daily)||!daily.length||daily.some((b,i)=>!r129ValidCandle(b)||(i&&Math.abs(Number(b[4])/Number(daily[i-1][4])-1)>.105)))return empty('日K價格斷層／價量待核對');
+ if(complete.some(g=>g.status!=='已核對'||!Array.isArray(g.dates)||!g.dates.length||!Number.isFinite(g.v)||!(g.v>0)))return empty('週期價量待核對');
+ const bars=complete.map(g=>[g.last,g.o,g.h,g.l,g.c,g.v/g.dates.length]);
+ const last=bars.at(-1),prev=bars.at(-2),prior=bars.slice(-21,-1),mean=prior.reduce((sum,b)=>sum+b[5],0)/20,ratio=last[5]/mean;
+ if(!(mean>0)||!Number.isFinite(ratio)||!bars.every(r129ValidCandle))return empty('週期價量待核對');
+ const rows=[],add=(label,warning,detail)=>rows.push({label,warning,detail});
+ const high=Math.max(...prior.map(b=>b[2])),range=last[2]-last[3],ret=last[4]/prev[4]-1;
+ if(last[2]>high&&last[4]<=high)add('假突破警戒',true,'越前20根高點後收回');
+ else if(bars.length>=22){const oldHigh=Math.max(...bars.slice(-22,-2).map(b=>b[2]));if(prev[4]>oldHigh&&last[4]<=oldHigh)add('突破後失守',true,'上一根收盤突破後，本根收回');}
+ const upper=range>0?(last[2]-Math.max(last[1],last[4]))/range:0;
+ if(ratio>=1.3&&upper>=.5&&last[4]<=prev[4])add('放量長上影',true,'日均量比 '+ratio.toFixed(2));
+ if(ratio>=1.3&&ret<-.005&&range>0&&(last[4]-last[3])/range<=.35)add(isEtf?'放量收低／賣壓觀察':'放量收低／疑似賣壓',true,'日均量比 '+ratio.toFixed(2));
+ if(ratio>=1.3&&Math.abs(ret)<=.005)add('放量價滯',true,'日均量比 '+ratio.toFixed(2));
+ const div=r206Divergence(bars,last[0],last[4]);
+ for(const [kind,label,warning] of [['頂背離','高檔背離',true],['底背離','低檔背離',false]]){const a=div.filter(x=>x.kind===kind);if(a.length)add(label,warning,a.map(x=>x.name).join('／')+'｜'+a[0].first+' → '+a[0].second);}
+ const volDiv=div.filter(x=>x.name==='量價');for(const x of volDiv)add(x.kind,x.kind.startsWith('高點'),x.first+' → '+x.second);
+ return {rows,ratio,reason:bars.length<55?'背離需55根完整K':''};
+}
+function r268RiskMarkup(z){
+ const r=z.periodRisk;if(!r)return '';
+ return `<div class="r268-risk" style="margin-top:5px;border-top:1px solid #396779;padding-top:4px"><small>量價風險${Number.isFinite(r.ratio)?'｜日均量 '+r.ratio.toFixed(2)+'倍':''}</small>${r.rows.map(x=>`<div style="margin:3px 0;color:${x.warning?'#f5d16b':'#a6e7d4'}"><b>${esc(x.label)}</b><small>${esc(x.detail)}</small></div>`).join('')||(!r.reason?'<small>本期未觸發研究條件</small>':'')}${r.reason?`<small>${esc(r.reason)}</small>`:''}</div>`;
+}
 function r265Context(c,t,sessions){
  const periods=[['week','週K'],['month','月K'],['quarter','季K'],['year','年K']];
  const bad=reason=>periods.map(([period,name])=>({period,name,reason,count:0}));
@@ -4587,7 +4614,7 @@ function r265Context(c,t,sessions){
   const last=complete.at(-1),n=complete.length,ma={};for(const k of [5,10,20,60,120,240])if(n>=k)ma[k]=complete.slice(-k).reduce((sum,g)=>sum+g.c,0)/k;
   const series=complete.map(g=>[g.last,g.o,g.h,g.l,g.c,g.v]);const snap=n>=36?indicatorSnapshot({bars:series,date:last.last}):null,m=snap&&[snap.k,snap.d,snap.macd,snap.macdSignal,snap.rsi,snap.bollMid,snap.bollUpper,snap.bollLower].every(Number.isFinite)?{...snap,hist:snap.macd-snap.macdSignal,pos:snap.bollUpper>snap.bollMid?10*(last.c-snap.bollMid)/(snap.bollUpper-snap.bollMid):null,ratio:snap.volumeRatio}:null;
   const trend=ma[10]!==undefined?(last.c<ma[5]&&ma[5]<ma[10]?'偏弱':last.c>ma[5]&&ma[5]>ma[10]?'偏強':'分歧'):null;
-  return {period,name,count:n,last,ma,m,trend,reason:'',series,patterns:r267PeriodPatterns(series,c,bars)};
+  return {period,name,count:n,last,ma,m,trend,reason:'',series,patterns:r267PeriodPatterns(series,c,bars),periodRisk:r268PeriodRisk(complete,bars,c.assetType==='ETF')};
  });
 }
 function r265Events(context,close,p){
@@ -4604,6 +4631,7 @@ function r265Events(context,close,p){
   }
   // Only downgrade a daily bullish research candidate, not an existing risk decision.
   if(z.trend==='偏弱'&&p<ma[5])add(name,'均線壓力',true);
+  for(const r of z.periodRisk?.rows||[])if(r.warning)add(name,r.label+'（已收完）',true);
  }
  return events;
 }
@@ -4630,8 +4658,8 @@ function r265MergeKeys(c,data,lim,keys,context){
 function r265ContextMarkup(context){
  const fmt=v=>r164Fmt(v),one=z=>{if(!z.last)return `<div><b>${z.name}</b><small>${esc(z.reason)}</small></div>`;
  const m=z.m,notes=[z.trend||'趨勢期數不足'];if(m){notes.push(m.k>m.d?'KD偏強':m.k<m.d?'KD偏弱':'KD持平',m.hist>0?'MACD多方':m.hist<0?'MACD空方':'MACD持平');if(m.rsi>=70)notes.push('RSI過熱');if(m.rsi<=30)notes.push('RSI超賣');if(Number.isFinite(m.pos)&&m.pos>=10)notes.push('布林上軌');if(Number.isFinite(m.pos)&&m.pos<=-10)notes.push('布林下軌');if(Number.isFinite(m.ratio)&&m.ratio>=1.3)notes.push('放量');if(Number.isFinite(m.ratio)&&m.ratio<=.8)notes.push('量縮');}else notes.push('完整指標期數不足');
- return `<div><b>${z.name}｜${z.count}根</b><small>${esc(z.last.last)}　高 ${fmt(z.last.h)}／低 ${fmt(z.last.l)}</small><small>${Object.entries(z.ma).map(([n,v])=>'MA'+n+' '+fmt(v)).join('・')||'均線期數不足'}</small><small>${esc(notes.join('・'))}</small>${r267PatternMarkup(z)}</div>`;};
- return `<div class="r265-context" style="margin-top:8px;border-top:1px solid #396779;padding-top:7px;color:#dbeaf0"><b>週期條件（已收完）</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:start">${context.map(z=>`<div style="${z.patterns?.rows?.length?'grid-column:1 / -1;':''}border:1px solid #396779;border-radius:6px;padding:5px;min-width:0;overflow-wrap:anywhere;font-size:11px">${one(z).replaceAll('<small>','<small style="display:block;margin-top:3px;color:#a7c0cc">')}</div>`).join('')}</div><small style="display:block;color:#a7c0cc;font-size:11px">未收完不確認；價位穿越只作隔日觀察</small></div>`;
+ return `<div><b>${z.name}｜${z.count}根</b><small>${esc(z.last.last)}　高 ${fmt(z.last.h)}／低 ${fmt(z.last.l)}</small><small>${Object.entries(z.ma).map(([n,v])=>'MA'+n+' '+fmt(v)).join('・')||'均線期數不足'}</small><small>${esc(notes.join('・'))}</small>${r267PatternMarkup(z)}${r268RiskMarkup(z)}</div>`;};
+ return `<div class="r265-context" style="margin-top:8px;border-top:1px solid #396779;padding-top:7px;color:#dbeaf0"><b>週期條件（已收完）</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;align-items:start">${context.map(z=>`<div style="${(z.patterns?.rows?.length||z.periodRisk?.rows?.length)?'grid-column:1 / -1;':''}border:1px solid #396779;border-radius:6px;padding:5px;min-width:0;overflow-wrap:anywhere;font-size:11px">${one(z).replaceAll('<small>','<small style="display:block;margin-top:3px;color:#a7c0cc">')}</div>`).join('')}</div><small style="display:block;color:#a7c0cc;font-size:11px">未收完不確認；價位穿越只作隔日觀察</small></div>`;
 }
 function r264PeriodSvg(rows,isEtf){
  const data=rows.slice(-60),W=340,H=186,L=8,R=57,top=13,kh=106,vt=134,vh=27,plot=W-L-R;
@@ -6870,7 +6898,7 @@ function r258BindEtf(root,c,r,m,fresh){
  function selected(){
   const row=rows.find(z=>z.p===pick),net=r228Net(cost,shares,pick,fees),label=r258EtfOutcome(row?.x,net,row?.events),cash=r231Received(net,fees.received);
   select.value=String(pick);q('.r254-band').innerHTML=row?r254ActionBand(label):'';
-  q('.r252-result').innerHTML=`<div class="r252-result-head"><strong>${esc(label)}</strong><span>${net?net.net>0?'獲利模式':net.net<0?'未回本':'打平':'成本待輸入'}</span></div><div class="r252-result-grid"><div><small>預估淨損益（不含息）</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b>${net?fmt(net.net/shares):'—'}</b><small>${cash?'含已領 '+fmt(cash.sum):'配息另計'}</small></div></div><small class="r254-selected-tags">${row?esc([...r252Signals(row.x.m,base,row.events),...(label==='多週期壓力待確認'?row.events.filter(e=>e.periodBlock).map(e=>e.type+' '+e.phase):[])].join('・')||'無新增訊號'):esc(model.reason||'技術待核對')}</small><small class="r253-scenario-note">${row?'假設量 '+r263EtfVolumeLots(row.x.v)+' 張｜研究觀察，不產生委託股數':'僅成本試算，不產生交易訊號'}</small>`;
+  q('.r252-result').innerHTML=`<div class="r252-result-head"><strong>${esc(label)}</strong><span>${net?net.net>0?'獲利模式':net.net<0?'未回本':'打平':'成本待輸入'}</span></div><div class="r252-result-grid"><div><small>預估淨損益（不含息）</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b>${net?fmt(net.net/shares):'—'}</b><small>${cash?'含已領 '+fmt(cash.sum):'配息另計'}</small></div></div><small class="r254-selected-tags">${row?esc([...r252Signals(row.x.m,base,row.events),...row.events.filter(e=>e.periodBlock&&(label==='多週期壓力待確認'||e.phase.includes('（已收完）'))).map(e=>e.type+' '+e.phase)].join('・')||'無新增訊號'):esc(model.reason||'技術待核對')}</small><small class="r253-scenario-note">${row?'假設量 '+r263EtfVolumeLots(row.x.v)+' 張｜研究觀察，不產生委託股數':'僅成本試算，不產生交易訊號'}</small>`;
   root.querySelectorAll('.r252-row').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.price)===pick)));
  }
  function refresh(recalc){
@@ -6896,7 +6924,7 @@ function renderR177EtfDetail(r){
  const fresh=r189EtfFresh(date),research=r251ResearchMini(c);
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=makeFullChart();
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R267').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R268').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
  const root=content.querySelector('.r258-etf');r258BindEtf(root,c,r,m,fresh);r264BindPeriods(root.querySelector('.r176-full-chart'),c);
  root.querySelectorAll('[data-r182-days]').forEach(b=>b.onclick=()=>{state.chartDays=Number(b.dataset.r182Days);root.querySelector('.r182-chart').innerHTML=makeFullChart();root.querySelectorAll('[data-r182-days]').forEach(x=>x.classList.toggle('active',x===b));});
  root.querySelector('.r167-index-open')?.addEventListener('click',()=>globalThis.ChaopanHomeIndexR168?.open?.(c));
@@ -7253,7 +7281,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R267-20261208-period-pattern';
+ const BUILD_ID='R268-20261208-period-risk';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
