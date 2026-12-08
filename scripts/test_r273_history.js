@@ -1,0 +1,5 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const ctx={console,document:{readyState:'loading',addEventListener(){},querySelector(){return null},querySelectorAll(){return []},documentElement:{dataset:{}}},navigator:{},localStorage:{getItem(){return null}},setTimeout,clearTimeout,Intl,AbortController};ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','app-detail-swipe-v222.js'),'utf8'),ctx);
+const bars=[];for(let d=new Date('2018-01-01T00:00:00Z');bars.length<1201;d.setUTCDate(d.getUTCDate()+1))if(d.getUTCDay()&&d.getUTCDay()!==6)bars.push([d.toISOString().slice(0,10),100,101,99,100,1000]);
+for(const n of [781,1200,1201]){const b=bars.slice(0,n),c={code:'2454',market:'上市',date:b.at(-1)[0],close:100,bars:b.slice(-260)},p={schema:'chaopan-stock-history-r271',asOf:c.date,market:c.market,code:c.code,volumeUnit:'lots',priceBasis:'raw',bars:b};assert.equal(ctx.r271ValidateHistory(c,p)?.length,n<=1200?n:undefined);}
+console.log('PASS 781/1200/1201 boundaries');

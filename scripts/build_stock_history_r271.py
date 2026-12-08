@@ -29,7 +29,7 @@ def clean(bars):
 
 def payload(row, stock, day):
     if row.get('date')!=day or row.get('market')!=stock.get('market') or row.get('code')!=stock.get('code'):raise ValueError('identity/date mismatch')
-    base=clean(row.get('bars')); bars=clean(stock.get('bars'))[-780:]
+    base=clean(row.get('bars')); bars=clean(stock.get('bars'))[-1200:]
     if base[-1][0]!=day or bars[-1][0]!=day or base[-1][4]!=row.get('close'):raise ValueError('latest close mismatch')
     if len(bars)<len(base) or bars[-len(base):]!=base:raise ValueError('overlap mismatch')
     if len(bars)==len(base):return None

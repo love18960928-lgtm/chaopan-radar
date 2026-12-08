@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const src=fs.readFileSync(path.join(__dirname,'../app-detail-swipe-v222.js'),'utf8');
+const context={r211HoldingDate:d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d),r214Sessions:null};vm.createContext(context);vm.runInContext(src.slice(src.indexOf('function r272Drawdown('),src.indexOf('function r251MarketLights(')),context);
+const bars=JSON.parse(fs.readFileSync(path.join(__dirname,'taiex_20261126_overlap_fixture.json'))).bars;
+const all=context.r272Drawdown(bars);
+for(let i=20;i<bars.length;i++)assert.equal(JSON.stringify(context.r272Drawdown(bars.slice(0,i+1)).at(-1)),JSON.stringify(all[i-20]));
+console.log('PASS 164 daily prefixes: no look-ahead');
+assert.equal(context.r272Drawdown(bars.slice(0,20)).length,0);assert.equal(context.r272Drawdown(bars.concat([bars.at(-1)])).length,0);const bad=bars.map(b=>b.slice());bad[25][3]=bad[25][2]+1;assert.equal(context.r272Drawdown(bad).length,0);console.log('PASS data guards');
+context.r214Sessions={dates:bars.map(b=>b[0])};assert.equal(context.r272IndexSignals(bars,bars.at(-1)[0]).length,164);assert.equal(context.r272IndexSignals(bars.filter((b,i)=>i!==55),bars.at(-1)[0]).length,0);context.r214Sessions=null;assert.equal(context.r272IndexSignals(bars,bars.at(-1)[0]).length,0);console.log('PASS calendar gap and missing calendar fail closed');
+for(const x of all.filter(x=>x.event&&['07','11'].includes(x.date.slice(5,7))))console.log(x.date,x.phase,x.low,x.dd.toFixed(2));
+const at=d=>all.find(x=>x.date===d);
+for(const [date,phase] of [['2026-07-07','下跌預警'],['2026-07-17','前腳失守'],['2026-07-21','腳候選'],['2026-07-24','反彈轉弱'],['2026-07-28','前腳失守'],['2026-07-31','腳候選'],['2026-10-15','下跌預警'],['2026-11-06','腳候選'],['2026-11-11','反彈未確認'],['2026-11-12','反彈轉弱'],['2026-11-20','前腳失守'],['2026-11-23','腳候選'],['2026-11-25','反彈轉弱']])assert(at(date).phase.includes(phase),date+' '+at(date).phase);
+assert.equal(at('2026-11-20').brokenLow,37837.05);assert.equal(at('2026-11-23').low,35442.41);assert.equal(at('2026-07-31').low,39384.85);
+const flat=bars.map(b=>[b[0],100,101,99,100,1]);assert(context.r272Drawdown(flat).every(x=>x.phase==='正常觀察'));console.log('PASS 13 historical phase assertions, 3 support checks, flat-market control');
