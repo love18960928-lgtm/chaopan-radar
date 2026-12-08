@@ -25,7 +25,7 @@ class ManualIndex(unittest.TestCase):
     def test_short_refresh(self):
         with self.assertRaisesRegex(ValueError,'Incomplete'):src.protect_manual_refresh(snapshot(),snapshot(60),TODAY)
     def test_rollover(self):
-        old=snapshot(320);new=snapshot(320,last='2026-11-27')
+        old=snapshot(src.HISTORY_LIMIT);new=snapshot(src.HISTORY_LIMIT,last='2026-11-27')
         self.assertEqual(src.protect_manual_refresh(old,new,TODAY)['bars'],new['bars'])
     def test_bad_volume(self):
         old=snapshot();new=snapshot();new['bars'][-1][5]=False

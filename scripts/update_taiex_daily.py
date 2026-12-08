@@ -73,7 +73,9 @@ def monthly(month, report):
                     if attempt==0:time.sleep(.5)
     raise RuntimeError('TWSE historical data unavailable: '+ '; '.join(errors[-5:]))
 
-HISTORY_LIMIT=320
+HISTORY_LIMIT=1200
+DEFAULT_HISTORY_MONTHS=16
+MAX_HISTORY_MONTHS=60
 MIN_HISTORY=260
 
 def months_back(today,count=16):
@@ -139,10 +141,12 @@ def parse_volume(rows,index_closes):
             volumes[day]=int(v)
     return volumes
 
-def produce(today=None,fetcher=monthly):
+def produce(today=None,fetcher=monthly,history_months=DEFAULT_HISTORY_MONTHS):
+    if type(history_months) is not int or not DEFAULT_HISTORY_MONTHS<=history_months<=MAX_HISTORY_MONTHS:
+        raise ValueError("history_months must be an integer from 16 to 60")
     today=today or dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
     price={};market_vol={};processed=[];failures=[];price_paths=[]
-    for month in months_back(today):
+    for month in months_back(today,history_months):
         try:
             part=parse_month_ohlc(fetcher(month,'TAIEX/MI_5MINS_HIST'),month)
             price_paths.append(getattr(fetcher,'last_index_path','TAIEX/MI_5MINS_HIST'))
@@ -197,6 +201,32 @@ def protect_manual_refresh(old, incoming, today):
     if any(d not in fresh for d in all_days):
         raise ValueError('Incomplete index refresh; existing history preserved')
     return dict(incoming,bars=[merged[d] for d in all_days])
+
+def expand_history(old, today, history_months, fetcher=monthly, minimum=None):
+    """Explicit historical expansion; fail closed on any missing month or overlap.
+
+    The date set is only a market-session reference, not proof of individual
+    stock trading or of independent exchange holiday-calendar coverage.
+    """
+    full=produce(today=today,fetcher=fetcher,history_months=history_months)
+    expected=[m.strftime('%Y-%m') for m in months_back(today,history_months)]
+    if full.get('missingMonths')!=[] or full.get('months')!=expected:
+        raise ValueError('Incomplete historical months; existing history preserved')
+    fresh=verified_rows(full,today)
+    if minimum is not None and minimum not in fresh:
+        raise ValueError('Required index date missing; existing history preserved')
+    if old:
+        previous=verified_rows(old,today)
+        if max(fresh)<max(previous) or not previous.keys() & fresh.keys():
+            raise ValueError('Older or non-overlapping expansion; existing history preserved')
+        if min(previous)<min(fresh) and old.get('missingMonths')!=[]:
+            raise ValueError('Unverified older history; request a wider expansion')
+        if any(d not in fresh for d in previous if d>=min(fresh)):
+            raise ValueError('Incomplete historical overlap; existing history preserved')
+        fresh={**previous,**preserve_verified_overlap(previous,fresh)}
+    out=dict(full,bars=[fresh[d] for d in sorted(fresh)[-HISTORY_LIMIT:]])
+    verified_rows(out,today)
+    return out
 
 def main():
     today=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date()
