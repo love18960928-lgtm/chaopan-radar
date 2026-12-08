@@ -6,6 +6,10 @@ on:
         description: 'Minimum required index date (YYYY-MM-DD); blank follows stock radar'
         required: false
         default: ''
+      history_months:
+        description: 'Optional historical expansion (16–60 months); 0 = normal update'
+        required: false
+        default: '0'
       publish_only:
         description: 'Publish existing verified index JSON only'
         type: boolean
@@ -84,6 +88,7 @@ jobs:
         if: ${{ !inputs.publish_only }}
         env:
           EXPECTED_DATE: ${{ inputs.expected_date }}
+          HISTORY_MONTHS: ${{ inputs.history_months }}
         run: |
           python -u - <<'PYINDEX'
           import datetime as dt, json, os, sys, math
@@ -126,9 +131,10 @@ jobs:
                       full=src.produce(today=today,fetcher=fetcher); expanded=validated(full)
                       if (len(expanded)>=src.MIN_HISTORY and full.get('missingMonths')==[] and
                           minimum in expanded and max(expanded)>=max(rows) and
-                          all(d in expanded for d in rows if d>=min(expanded))):
-                          expanded=src.preserve_verified_overlap(rows,expanded)
-                          return dict(full,bars=[expanded[d] for d in sorted(expanded)])
+                          all(d in expanded for d in rows if d>=min(expanded)) and
+                          (min(rows)>=min(expanded) or old.get('missingMonths')==[])):
+                          expanded={**rows,**src.preserve_verified_overlap(rows,expanded)}
+                          return dict(full,bars=[expanded[d] for d in sorted(expanded)[-src.HISTORY_LIMIT:]])
                       print('::warning::Historical index backfill incomplete; preserve verified history')
                   except (ValueError,TypeError,KeyError,RuntimeError) as exc:
                       print('::warning::Historical index backfill unavailable: '+str(exc)[:120])
@@ -156,7 +162,9 @@ jobs:
               old=json.loads(p.read_text(encoding='utf-8')) if p.exists() else {}
               minimum=target()
               refresh=os.environ.get('GITHUB_EVENT_NAME') in ('schedule','workflow_dispatch','push')
-              obj=update(old,minimum,refresh=refresh); rows=validated(obj)
+              requested=int(os.environ.get('HISTORY_MONTHS','').strip() or '0')
+              if requested and os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch': raise ValueError('manual historical expansion only')
+              obj=(src.expand_history(old,today,requested,minimum=minimum) if requested else update(old,minimum,refresh=refresh)); rows=validated(obj)
               if refresh and now.weekday()<5 and now.hour>=15 and obj['asOf']!=now.date().isoformat():
                   print('::warning::Official index does not yet confirm today; retained actual date '+obj['asOf']+' (holiday or delayed/unavailable data)',flush=True)
               if minimum not in rows: raise ValueError('required index date missing')
