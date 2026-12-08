@@ -85,7 +85,7 @@ jobs:
               candidate=index['asOf']
               cutoff=now.date() if now.hour>=14 else now.date()-timedelta(days=1)
               if (index.get('schema')=='chaopan-taiex-daily-v1' and index.get('source') in ('TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST') and date.fromisoformat(candidate).isoformat()==candidate and date.fromisoformat(candidate)<=cutoff and index['bars'][-1][0]==candidate):
-                  day=candidate
+                  day=max(day,candidate)
           except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError):
               pass
           try:
@@ -260,7 +260,7 @@ jobs:
           if expected and ((mode=='exact' and day!=expected) or (mode=='minimum' and day<expected)):
               raise SystemExit('::error::Required EOD date not collected; no new snapshot committed. Check collection coverage.')
           if mode!='exact' and now.weekday()<5 and now.hour>=16 and day!=now.date().isoformat():
-              print('::warning::Current-date EOD is not confirmed. Check exchange holiday or collection logs; old data is NOT a current-day update.')
+              raise SystemExit('::error::Current-date EOD is not confirmed. Publication blocked; check exchange holiday or collection logs. Scheduled retries remain active.')
           PYDATE
       - name: Verify all strategy and data rules (required)
         run: |
