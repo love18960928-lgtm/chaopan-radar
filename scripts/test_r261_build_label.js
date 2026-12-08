@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),pat
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const js=read('app-detail-swipe-v222.js'),html=read('index.html'),sw=read('sw.js');
 const start=js.indexOf('(function(){\n const BUILD_ID=');const end=js.indexOf('\n})();',start)+6;assert(start>=0&&end>start);
-const id=js.match(/const BUILD_ID='([^']+)'/)[1],version=id.split('-')[0],label=version.toLowerCase()+' · 版號同步';
+const id=js.match(/const BUILD_ID='([^']+)'/)[1],version=id.split('-')[0],label=version.toLowerCase()+' · 盤後檢查';
 assert(html.includes('>'+label+'</b>'));assert(html.includes('程式：'+label));assert(html.includes('aria-label="超盤手 RADAR '+label+'"'));assert(sw.includes('chaopan-static-'+id.toLowerCase()));
 for(const f of ['market-intel-v311.js','app-detail-swipe-v222.js'])for(const s of [html,sw])assert(s.includes(f+'?v='+id.toLowerCase()));
 const badge={textContent:'r257 · ETF型態同步',getAttribute(){return this.aria},setAttribute(k,v){this.aria=v}},status={textContent:'程式：r258 · ETF字卡同步｜行情：原始日期'};let callback;
