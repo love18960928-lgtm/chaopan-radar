@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R262-20261208-eod-dependencies */
+/* CHAOPAN_RADAR_BUILD: R263-20261208-etf-volume-units */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3473,11 +3473,13 @@ function r259MergeCash(r){
  return {...r,distributionDetail:{...d,history,latest:history.at(-1),conflictDates:[...conflicts].sort()}};
 }
 // Volume is independent of cash-price adjustments; session and same-day quote checks still apply.
+function r263EtfVolumeLots(shares){return Number.isFinite(shares)&&shares>=0?(shares/1000).toLocaleString('zh-TW',{maximumFractionDigits:3}):'—';}
 function r259EtfVolume(c,fresh){
  const bars=r177EtfBars({...c,latestDate:c.date});if(!fresh||!bars.length)return {};
- const last=Number(bars.at(-1)[5]),out={early:Math.ceil(last*.1),last};
+ // R263: official ETF feed stores shares. Display thresholds in whole board lots.
+ const last=Number(bars.at(-1)[5]),out={early:Math.ceil(last/10000),last:last/1000};
  const mean=a=>a.reduce((s,b)=>s+Number(b[5]),0)/a.length;
- if(r221SignalWindow(bars,20)&&bars.slice(-20).every(b=>Number(b[5])>0))out.target=Math.ceil(mean(bars.slice(-20))*1.3);
+ if(r221SignalWindow(bars,20)&&bars.slice(-20).every(b=>Number(b[5])>0))out.target=Math.ceil(bars.slice(-20).reduce((sum,b)=>sum+Number(b[5]),0)*13/200000);
  if(r221SignalWindow(bars,21)&&bars.slice(-21).every(b=>Number(b[5])>0))out.ratio=last/mean(bars.slice(-21,-1));
  return out;
 }
@@ -4250,7 +4252,7 @@ function r256PatternPanel(c,t,sessions){
 function r251ResearchMini(c){
  const ins=r208Institution(c),t=r201TechnicalInput(c);
  const seen=new Map();for(const n of [60,120,240]){const b=c.bars?.slice(-n-1,-1),valid=Array.isArray(b)&&b.length===n&&c.bars.at(-1)?.[0]===c.date&&Math.abs(Number(c.bars.at(-1)[4])-Number(c.close))<=.001&&!c.possiblePriceAdjustment&&r222DefenseWindow(c.bars,n+1)&&b.every(r129ValidCandle);if(!valid){seen.set('missing'+n,{windows:[n],bar:null});continue;}const v=b.reduce((a,z)=>Number(z[5])>Number(a[5])?z:a),old=seen.get(v[0]);if(old)old.windows.push(n);else seen.set(v[0],{windows:[n],bar:v});}
- return `<div class="r251-research r252-research r254-research">${r256PatternPanel(c,t,r214Sessions?.dates)}<section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?r164Fmt(Number(v[5])):'—'}</b></div>`).join('')}</section></div>`;
+ return `<div class="r251-research r252-research r254-research">${r256PatternPanel(c,t,r214Sessions?.dates)}<section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?(c.assetType==='ETF'? r263EtfVolumeLots(Number(v[5])):r164Fmt(Number(v[5]))):'—'}</b></div>`).join('')}</section></div>`;
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -6705,7 +6707,8 @@ function r258EtfScenarioModel(c,fresh){
  const lim={up:r213SnapFor(c,close*1.1,'down'),down:r213SnapFor(c,close*.9,'up')};
  const forecast=r200Forecast(bars,c.date,close,true),pattern=r217LongDouble(c,bars,r214Sessions?.dates,true);
  const patterns=r256PatternCandidates(pattern,null),keys=r252Keys(c,{ok:true,fresh:true,close,mas,hard:null},lim,{rebound:pressure,defense:support},null,forecast,patterns).map(k=>({...k,name:k.name.replaceAll('漲幅上限','試算上界').replaceAll('跌幅下限','試算下界')}));
- return {ok:true,t,base,lim,keys,pattern,levels:{up:pressure,down:support},early:Math.ceil(Number(bars.at(-1)[5])*.1),target:Math.ceil(bars.slice(-20).reduce((s,b)=>s+Number(b[5]),0)/20*1.3),mas};
+ const vol=r259EtfVolume(c,fresh);
+ return {ok:true,t,base,lim,keys,pattern,levels:{up:pressure,down:support},early:vol.early,target:vol.target,mas};
 }
 function r258EtfOutcome(x,net,events=[]){
  if(!x)return '技術待核對';
@@ -6727,7 +6730,7 @@ function r258BindEtf(root,c,r,m,fresh){
  function selected(){
   const row=rows.find(z=>z.p===pick),net=r228Net(cost,shares,pick,fees),label=r258EtfOutcome(row?.x,net,row?.events),cash=r231Received(net,fees.received);
   select.value=String(pick);q('.r254-band').innerHTML=row?r254ActionBand(label):'';
-  q('.r252-result').innerHTML=`<div class="r252-result-head"><strong>${esc(label)}</strong><span>${net?net.net>0?'獲利模式':net.net<0?'未回本':'打平':'成本待輸入'}</span></div><div class="r252-result-grid"><div><small>預估淨損益（不含息）</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b>${net?fmt(net.net/shares):'—'}</b><small>${cash?'含已領 '+fmt(cash.sum):'配息另計'}</small></div></div><small class="r254-selected-tags">${row?esc(r252Signals(row.x.m,base,row.events).join('・')||'無新增訊號'):esc(model.reason||'技術待核對')}</small><small class="r253-scenario-note">${row?'假設量 '+fmt(row.x.v)+' 張｜研究觀察，不產生委託股數':'僅成本試算，不產生交易訊號'}</small>`;
+  q('.r252-result').innerHTML=`<div class="r252-result-head"><strong>${esc(label)}</strong><span>${net?net.net>0?'獲利模式':net.net<0?'未回本':'打平':'成本待輸入'}</span></div><div class="r252-result-grid"><div><small>預估淨損益（不含息）</small>${r252Pnl(net)}</div><div><small>每股淨損益</small><b>${net?fmt(net.net/shares):'—'}</b><small>${cash?'含已領 '+fmt(cash.sum):'配息另計'}</small></div></div><small class="r254-selected-tags">${row?esc(r252Signals(row.x.m,base,row.events).join('・')||'無新增訊號'):esc(model.reason||'技術待核對')}</small><small class="r253-scenario-note">${row?'假設量 '+r263EtfVolumeLots(row.x.v)+' 張｜研究觀察，不產生委託股數':'僅成本試算，不產生交易訊號'}</small>`;
   root.querySelectorAll('.r252-row').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.price)===pick)));
  }
  function refresh(recalc){
@@ -6753,7 +6756,7 @@ function renderR177EtfDetail(r){
  const fresh=r189EtfFresh(date),research=r251ResearchMini(c);
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=makeFullChart();
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R261').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R263').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
  const root=content.querySelector('.r258-etf');r258BindEtf(root,c,r,m,fresh);
  root.querySelectorAll('[data-r182-days]').forEach(b=>b.onclick=()=>{state.chartDays=Number(b.dataset.r182Days);root.querySelector('.r182-chart').innerHTML=makeFullChart();root.querySelectorAll('[data-r182-days]').forEach(x=>x.classList.toggle('active',x===b));});
  root.querySelector('.r167-index-open')?.addEventListener('click',()=>globalThis.ChaopanHomeIndexR168?.open?.(c));
@@ -7110,7 +7113,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R262-20261208-eod-dependencies';
+ const BUILD_ID='R263-20261208-etf-volume-units';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
