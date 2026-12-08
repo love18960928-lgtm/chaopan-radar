@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R271-20261208-stock-history */
+/* CHAOPAN_RADAR_BUILD: R274-20261208-stock-history */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3496,6 +3496,25 @@ function r201CashEvents(c){
  }
  return [...events.values()].sort((a,b)=>a.exDate.localeCompare(b.exDate));
 }
+// R274 research-only: explicit official reference prices; never infer an action from a gap.
+function r274StockAdjusted(c,bars){
+ const fail=reason=>({bars:null,reason,adjusted:0});
+ const d=c?.corporateActions;
+ if(!Array.isArray(bars)||!bars.length||!d||d.coverageStart>bars[0][0]||d.coverageEnd<c.date||!/^\d{4}-\d{2}-\d{2}$/.test(d.coverageStart||'')||!/^\d{4}-\d{2}-\d{2}$/.test(d.coverageEnd||'')||!Array.isArray(d.events)||!['TWSE','TPEx'].includes(d.source))return fail('個股公司行動完整資料待核對');
+ const copy=bars.map(b=>Array.isArray(b)?b.slice():[]), sessions=r214Sessions?.dates;
+ if(!Array.isArray(sessions)||copy.at(-1)?.[0]!==c.date||copy.some((b,i)=>b.length<5||b.slice(1,5).some(v=>!r194ValidPrice(numeric(v)))||(i>0&&b[0]<=copy[i-1][0])))return fail('日K或交易日曆待核對');
+ let adjusted=0; const seen=new Set();
+ for(const e of d.events){
+  if(!e||!/^\d{4}-\d{2}-\d{2}$/.test(e.date||'')||!['cash','stock','reduction','split','combined'].includes(e.type)||seen.has(e.date))return fail('公司行動格式或日期衝突');
+  seen.add(e.date); if(e.date<=bars[0][0]||e.date>c.date)continue;
+  const i=bars.findIndex(b=>b[0]===e.date),si=sessions.indexOf(e.date),ref=Number(e.referencePrice),prev=Number(e.previousClose);
+  if(i<1||si<1||sessions[si-1]!==bars[i-1][0]||!r194ValidPrice(ref)||!r194ValidPrice(prev)||Math.abs(prev-Number(bars[i-1][4]))>1e-6)return fail('官方參考價或前一交易日不符');
+  for(let j=0;j<i;j++)for(let k=1;k<=4;k++)copy[j][k]=Number(copy[j][k])*ref/prev;
+  adjusted++;
+ }
+ for(let i=1;i<copy.length;i++)if(Math.abs(Number(copy[i][4])/Number(copy[i-1][4])-1)>.105)return fail('還原後仍有價格斷層待核對');
+ return {bars:copy,reason:'',adjusted,pending:false};
+}
 function r201TechnicalInput(c){
  const bars=c?.bars,fail=reason=>({bars:null,reason,adjusted:0});
  if(c?.possiblePriceAdjustment===true)return fail('公司行動／價格斷層尚未還原');
@@ -4211,9 +4230,65 @@ function r251RefreshScenario(root,c,data,cost,qty,fees,plan){
  };
  ratio.onchange=run;shape.onchange=run;run();
 }
+// R272: causal index drawdown / bottom-probe research. No orders, no look-ahead.
+function r272Drawdown(bars){
+ if(!Array.isArray(bars)||bars.length<21||!bars.every((b,i)=>Array.isArray(b)&&r211HoldingDate(b[0])&&(!i||b[0]>bars[i-1][0])&&b.slice(1,5).length===4&&b.slice(1,5).every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&b[2]>=Math.max(b[1],b[4])&&b[3]<=Math.min(b[1],b[4])))return [];
+ const out=[];let active=false,low=null,foot=0,neck=null,reboundHigh=null,rebounding=false,confirmed=false,stable=0,recovery=0,peak=null,lowDate=null;
+ for(let i=20;i<bars.length;i++){
+  const [date,o,h,l,c]=bars[i],p=bars[i-1],ma=n=>bars.slice(i-n+1,i+1).reduce((s,b)=>s+b[4],0)/n;
+  const m5=ma(5),m10=ma(10),m20=ma(20),recentPeak=Math.max(...bars.slice(Math.max(0,i-59),i+1).map(b=>b[4]));
+  const day=100*(c/p[4]-1),d5=100*(c/bars[i-5][4]-1),dd=100*(c/(active?Math.max(peak,recentPeak):recentPeak)-1);
+  const range=h-l,position=range>0?(c-l)/range:0,shadow=range>0?(Math.min(o,c)-l)/range:0;
+  let phase='正常觀察',event=false,brokenLow=null;
+  if(!active&&c<m5&&c<m10&&(dd<=-4||d5<=-3||day<=-3)){
+   active=true;peak=recentPeak;low=l;lowDate=date;foot=0;neck=null;reboundHigh=null;rebounding=false;confirmed=false;stable=0;recovery=0;phase='下跌預警';event=true;
+  }
+  if(active){
+   peak=Math.max(peak,recentPeak);const priorLow=low;
+   const broke=priorLow!==null&&l<priorLow;
+   if(broke){low=l;lowDate=date;}
+   const fail=foot>0&&rebounding&&broke;
+   if(fail){brokenLow=priorLow;neck=reboundHigh;rebounding=false;confirmed=false;stable=0;recovery=0;phase='前腳失守／再探底';event=true;}
+   if(!rebounding){
+    const near=low!==null&&l<=low*1.03;
+    const reversal=((broke||near)&&shadow>=.35&&position>=.60)||(broke&&day>0&&shadow>=.20&&position>=.75)||(day>=2.5&&c>p[2]&&position>=.65);
+    const recentLow=bars.slice(Math.max(0,i-5),i+1).some(b=>b[0]===lowDate);
+    // A rebound needs severe drawdown and evidence available at this close only.
+    if(100*(low/peak-1)<=-7&&dd<=-3&&recentLow&&reversal){foot++;rebounding=true;reboundHigh=h;stable=0;phase=`${fail?'前腳失守／':''}第${foot}腳候選／反彈觀察`;event=true;}
+    else if(!event)phase=dd<=-7?'急跌／尋找止跌':'下跌預警';
+   }else if(!event){
+    reboundHigh=Math.max(reboundHigh,h);
+    if(c>m10&&c>m20&&(neck===null||c>neck)&&c>low*1.05)stable++;else stable=0;
+    if(stable>=2&&!confirmed){phase='止跌初步確認';confirmed=true;event=true;}
+    else if(confirmed){phase='止跌後觀察';}
+    else if(day<=-2.5||(c<m5&&day<0)){phase='反彈轉弱／防再破底';event=out.at(-1)?.phase!==phase;}
+    else phase='反彈未確認';
+    if(c>m20&&c>m10&&c>low*1.05&&(neck===null||c>neck))recovery++;else recovery=0;
+    if(confirmed&&recovery>=5){active=false;phase='回復觀察';event=true;}
+   }
+   if(active&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
+  }
+  out.push({date,phase,event,foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,dd,day,ma5:m5,ma10:m10,ma20:m20});
+ }
+ return out;
+}
+function r272IndexSignals(raw,date){
+ const sessions=r214Sessions?.dates;
+ if(!Array.isArray(raw)||!Array.isArray(sessions))return [];
+ const a=raw.filter(b=>b[0]<=date),days=a.map(b=>b[0]);
+ if(days.at(-1)!==date||sessions.filter(d=>d>=days[0]&&d<=date).join('|')!==days.join('|'))return [];
+ return r272Drawdown(a);
+}
+function r272SignalText(s){return s?`${s.phase}${s.low!==null?'｜腳底 '+r164Fmt(s.low):''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}`:'跌勢警訊待核對';}
+function r272IndexPanel(raw,date){
+ const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
+ return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
+}
+
 function r251MarketLights(c){
- const m=r175MarketStockModel(c);if(!m?.ok||!m.fresh||!m.stockReady||!m.rows.every(r=>Number.isFinite(r.relative)))return '<small>待核對</small>';
- const s=Math.round(3+2*(m.rows.filter(r=>r.relative>.5).length-m.rows.filter(r=>r.relative<-.5).length)/3),col=s>3?'#ff7187':s<3?'#45dba4':'#ead063';return `<span class="r251-lights" aria-label="相對強弱 ${s}/5">${Array.from({length:5},(_,i)=>`<i style="background:${i<s?col:'#344c5c'}"></i>`).join('')}</span><small style="color:${col}">${s}/5 ${s<3?'偏弱':s>3?'偏強':'同步／分歧'}</small>`;
+ const risk=r272IndexSignals(r201Benchmark(c,true),c.date).at(-1),riskText=`<small class="r272-market-risk" style="display:block;flex-basis:100%;white-space:normal;text-align:right">${esc(risk?.phase||'跌勢警訊待核對')}</small>`;
+ const m=r175MarketStockModel(c);if(!m?.ok||!m.fresh||!m.stockReady||!m.rows.every(r=>Number.isFinite(r.relative)))return '<small>待核對</small>'+riskText;
+ const s=Math.round(3+2*(m.rows.filter(r=>r.relative>.5).length-m.rows.filter(r=>r.relative<-.5).length)/3),col=s>3?'#ff7187':s<3?'#45dba4':'#ead063';return `<span class="r251-lights" aria-label="相對強弱 ${s}/5">${Array.from({length:5},(_,i)=>`<i style="background:${i<s?col:'#344c5c'}"></i>`).join('')}</span><small style="color:${col}">${s}/5 ${s<3?'偏弱':s>3?'偏強':'同步／分歧'}</small>${riskText}`;
 }
 // R256: restore original actual-candle pattern charts in the compact stock view.
 // No fixed W/M display list; research geometry remains separate from certified trade signals.
@@ -4609,7 +4684,7 @@ function r271HistoryPath(c){
 }
 function r271ValidateHistory(c,p){
  const a=c?.bars,b=p?.bars;
- if(!r271HistoryPath(c)||p?.schema!=='chaopan-stock-history-r271'||p.market!==c.market||p.code!==c.code||p.asOf!==c.date||p.volumeUnit!=='lots'||p.priceBasis!=='raw'||!Array.isArray(a)||!a.length||!Array.isArray(b)||b.length<=a.length||b.length>780)return null;
+ if(!r271HistoryPath(c)||p?.schema!=='chaopan-stock-history-r271'||p.market!==c.market||p.code!==c.code||p.asOf!==c.date||p.volumeUnit!=='lots'||p.priceBasis!=='raw'||!Array.isArray(a)||!a.length||!Array.isArray(b)||b.length<=a.length||b.length>1200)return null;
  const good=(v,i,list)=>Array.isArray(v)&&v.length>=6&&r211HoldingDate(v[0])&&v[0]<=c.date&&(!i||v[0]>list[i-1][0])&&v.slice(1,6).every(x=>typeof x==='number'&&Number.isFinite(x))&&r129ValidCandle(v)&&Number.isSafeInteger(v[5]);
  if(!a.every(good)||!b.every(good)||b.at(-1)[0]!==c.date||b.at(-1)[4]!==Number(c.close))return null;
  if(!a.every((v,i)=>v.slice(0,6).every((x,k)=>x===b[b.length-a.length+i][k])))return null;
@@ -4715,15 +4790,15 @@ function r264BindPeriods(details,c){
  const daily=[...details.children].filter(e=>e.tagName!=='SUMMARY'),dailyDisplays=daily.map(e=>e.style.display),wrap=document.createElement('div');wrap.className='r264-periods';
  wrap.style.cssText='margin:8px 0;min-width:0';
  const labels={day:'日K',week:'週K',month:'月K',quarter:'季K',year:'年K'};
- wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" class="r264-adjust" ${c.assetType==='ETF'?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
+ wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" class="r264-adjust" ${c.assetType==='ETF'||c.corporateActions?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':c.corporateActions?'依公司行動參考價':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
  details.insertBefore(wrap,daily[0]||null);const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';
  const draw=()=>{const plain=mode==='day'&&!adj.checked;daily.forEach((e,i)=>{e.hidden=!plain;e.style.display=plain?dailyDisplays[i]:'none';});out.hidden=plain;if(plain)return;
-  let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=r201TechnicalInput(c);if(t.reason||t.pending||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
+  let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);if(t.reason||t.pending||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
   if(!reason&&(!Number.isFinite(Number(c.close))||!Array.isArray(bars)||!bars.length||Math.abs(Number(bars.at(-1)[4])-Number(c.close))>Math.max(1e-6,Number(c.close)*1e-8)))reason='收盤價與日K不符，暫停合成';
   const r=reason?{ok:false,reason}:r264Aggregate(bars,mode,c.date,r214Sessions?.dates);
   if(!r.ok){out.innerHTML=`<div style="color:#ead063;font-size:12px;padding:8px">${esc(r.reason)}</div>`;return;}
   const last=r.rows.at(-1),uncertain=r.rows.filter(x=>x.status!=='已核對').length,fmt=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:3});
-  out.innerHTML=`<div style="font-size:12px;color:#a7c0cc;margin:6px 0">${labels[mode]}｜${adj.checked?'已知配息還原':'原始成交價'}｜${r.rows.length} 根（圖最多60根）</div>${r264PeriodSvg(r.rows,c.assetType==='ETF')}<div style="border:1px solid #396779;border-radius:7px;padding:7px;font-size:12px;color:#dbeaf0"><b>${esc(last.key)}｜${esc(last.status)}</b><div>開 ${fmt(last.o)}　高 ${fmt(last.h)}<br>低 ${fmt(last.l)}　收 ${fmt(last.c)}<br>量 ${fmt(last.v/(c.assetType==='ETF'?1000:1))} 張｜${last.dates.length} 日</div></div><small style="display:block;color:#ead063;margin-top:6px">${uncertain?'黃點：區間未完整／日曆缺漏或未覆蓋；共 '+uncertain+' 根。':''}${r.missingSessions.length?'區間缺少 '+r.missingSessions.length+' 個交易日日K；可能停牌或資料缺漏。':''}${r.rows.length<2?'歷史期數不足，不判斷長期趨勢。':''}截至 ${esc(c.date)}，僅供週期走勢研究，不改隔日判斷。</small>`;
+  out.innerHTML=`<div style="font-size:12px;color:#a7c0cc;margin:6px 0">${labels[mode]}｜${adj.checked?'已知公司行動還原':'原始成交價'}｜${r.rows.length} 根（圖最多60根）</div>${r264PeriodSvg(r.rows,c.assetType==='ETF')}<div style="border:1px solid #396779;border-radius:7px;padding:7px;font-size:12px;color:#dbeaf0"><b>${esc(last.key)}｜${esc(last.status)}</b><div>開 ${fmt(last.o)}　高 ${fmt(last.h)}<br>低 ${fmt(last.l)}　收 ${fmt(last.c)}<br>量 ${fmt(last.v/(c.assetType==='ETF'?1000:1))} 張｜${last.dates.length} 日</div></div><small style="display:block;color:#ead063;margin-top:6px">${uncertain?'黃點：區間未完整／日曆缺漏或未覆蓋；共 '+uncertain+' 根。':''}${r.missingSessions.length?'區間缺少 '+r.missingSessions.length+' 個交易日日K；可能停牌或資料缺漏。':''}${r.rows.length<2?'歷史期數不足，不判斷長期趨勢。':''}截至 ${esc(c.date)}，僅供週期走勢研究，不改隔日判斷。</small>`;
  };
  wrap.querySelectorAll('[data-r264-period]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.r264Period;wrap.querySelectorAll('[data-r264-period]').forEach(x=>{x.setAttribute('aria-pressed',String(x===b));x.style.background=x===b?'#245b63':'#0d2837';});draw();}));adj.addEventListener('change',draw);details.addEventListener('r271-history-ready',draw);
 }
@@ -6281,6 +6356,7 @@ const R168HomeIndex=(()=>{
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點選K棒可查看單日開高低收</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
+   ${r272IndexPanel(historyMatrix,asOf.date)}
    ${r174IndexExtras(bars,indexTitle)}
    ${r200CrossCard({date:realLast.date,bars:bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume]),market:otc?'上櫃':'上市'},{close:realLast.close,fresh:dateMatch&&!chaopanEodFreshness(realLast.date).stale},true)}
    <div class="r171-tip">${shown.length}根日K｜左右滑動查看；前段／後段瀏覽歷史；點K棒看價量｜${verifiedVolume?'官方成交量':'成交量尚未核實'}</div>
@@ -7328,7 +7404,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R271-20261208-stock-history';
+ const BUILD_ID='R274-20261208-stock-history';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
