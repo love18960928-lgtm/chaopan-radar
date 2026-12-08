@@ -1,0 +1,52 @@
+name: ETF 歷史日K分批回補 R269
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: 'ETF代號（必須在觀察清單內）'
+        required: true
+        default: '0050'
+      months:
+        description: '每批月份數 1~12'
+        required: true
+        default: '6'
+      offset:
+        description: '距當月往前幾個月開始 0~120'
+        required: true
+        default: '6'
+permissions:
+  contents: write
+concurrency:
+  group: chaopan-etf-eod
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require main and verify offline tests
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          python -m unittest discover -s scripts -p 'test_etf_daily.py' -v
+          python -m unittest discover -s scripts -p 'test_r269_etf_history.py' -v
+      - name: Backfill verified official bars only
+        env:
+          CODE: ${{ inputs.code }}
+          MONTHS: ${{ inputs.months }}
+          OFFSET: ${{ inputs.offset }}
+        run: python scripts/backfill_etf_history_r269.py --code "$CODE" --months "$MONTHS" --offset "$OFFSET"
+      - name: Commit only ETF history (no force push)
+        run: |
+          if git diff --quiet -- data/etf-daily.json; then echo 'No new historical bars'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/etf-daily.json
+          git commit -m 'ETF historical EOD backfill R269'
+          git push origin HEAD:main
