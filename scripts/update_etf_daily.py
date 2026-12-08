@@ -53,7 +53,7 @@ def field_indexes(fields):
     return found
 
 
-def parse_month(doc,code):
+def parse_month(doc,code,expected_month=None):
     if not isinstance(doc,dict):raise ValueError('TWSE response must be JSON object')
     stat=str(doc.get('stat',''))
     if stat!='OK':
@@ -74,6 +74,10 @@ def parse_month(doc,code):
         if vals.get('delta') is not None:rec['changeAmount']=vals['delta']
         parsed.append(rec)
     if doc.get('data') and not parsed:raise ValueError('Official response had records, but no valid price rows')
+    if expected_month is not None and any(r['date'][:7].replace('-','')!=expected_month for r in parsed):
+        raise ValueError('TWSE response month mismatch: '+expected_month)
+    if len({r['date'] for r in parsed})!=len(parsed):
+        raise ValueError('TWSE duplicate trading date')
     return parsed
 
 
@@ -91,20 +95,20 @@ def get_json(url,timeout=20,retries=2,opener=urlopen):
     raise RuntimeError(f'fetch failed: {url}: {err}')
 
 
-def month_starts(now,months):
+def month_starts(now,months,offset=0):
     y,m=now.year,now.month
     for k in range(months):
-        mm=m-k
+        mm=m-k-offset
         yield f'{y+(mm-1)//12:04d}{(mm-1)%12+1:02d}'
 
 
-def build_one(code,months,now,delay=0.7,fetch=get_json):
+def build_one(code,months,now,delay=0.7,fetch=get_json,offset=0):
     by_day={};fail=[];matched_name=None
-    for month in month_starts(now,months):
+    for month in month_starts(now,months,offset):
         url=URL_TPL.format(month=month,code=code)
         try:
             doc=fetch(url)
-            records=parse_month(doc,code)
+            records=parse_month(doc,code,month)
             title=str(doc.get('title',''))
             if title:
                 match=re.search(r'\b'+re.escape(code)+r'\s+(.+?)\s+各日成交',title)
