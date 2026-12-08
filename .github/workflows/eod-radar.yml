@@ -120,7 +120,7 @@ jobs:
           import ast, sys
           from pathlib import Path
           base=Path('scripts')
-          queue=['collector', 'market_intel_v311', 'update_institutions', 'build_stock_lookup', 'build_three_low', 'verify_release_gate_r4410', 'ma240_coverage_check', 'eod_freshness_report_r4411', 'verify_eod_pages_r225']
+          queue=['collector', 'market_intel_v311', 'update_institutions', 'build_stock_lookup', 'build_stock_history_r271', 'build_three_low', 'verify_release_gate_r4410', 'ma240_coverage_check', 'eod_freshness_report_r4411', 'verify_eod_pages_r225']
           checked=set(); errors=[]
           while queue:
               module=queue.pop()
@@ -328,6 +328,8 @@ jobs:
           PYVERIFY
       - name: Build independently searchable stocks
         run: time python -u scripts/build_stock_lookup.py
+      - name: Publish independent stock history (date-locked)
+        run: time python -u scripts/build_stock_history_r271.py
       - name: Rebuild all four three-low payloads from validated EOD data
         run: time python -u scripts/build_three_low.py
       - name: Validate published snapshots, canonical levels and stock lookup
@@ -342,6 +344,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add storage/history.json data/radar.json data/universe.json data/stock-lookup three-low-data.json three-low-price-context.json three-low-volume-context.json ma240-three-low-context.json
+          git add -A data/stock-history
           if [ -f data/market-intel.json ]; then git add data/market-intel.json; fi
           if ! git diff --cached --quiet; then
             git commit -m "data: update V2.2 unified radar"
@@ -361,7 +364,7 @@ jobs:
               if [ "$base" != "$(git rev-parse origin/main)" ]; then
                 # A different writer may have published data or changed the analysis engine.
                 # Never auto-merge generated JSON or publish results from superseded inputs.
-                if ! git diff --quiet "$base" origin/main -- scripts/ storage/ data/radar.json data/universe.json data/stock-lookup/ data/market-intel.json three-low-data.json three-low-price-context.json three-low-volume-context.json ma240-three-low-context.json .github/workflows/eod-radar.yml .github/workflows/ma240-backfill.yml; then
+                if ! git diff --quiet "$base" origin/main -- scripts/ storage/ data/radar.json data/universe.json data/stock-lookup/ data/stock-history/ data/market-intel.json three-low-data.json three-low-price-context.json three-low-volume-context.json ma240-three-low-context.json .github/workflows/eod-radar.yml .github/workflows/ma240-backfill.yml; then
                   echo "::error::Market data or computation inputs changed on main; run a NEW workflow on latest main. No remote data overwritten."
                   exit 1
                 fi
