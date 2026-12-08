@@ -114,6 +114,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify EOD script dependencies before network collection
+        run: |
+          python - <<'PYDEPS'
+          import ast, sys
+          from pathlib import Path
+          base=Path('scripts')
+          queue=['collector', 'market_intel_v311', 'update_institutions', 'build_stock_lookup', 'build_three_low', 'verify_release_gate_r4410', 'ma240_coverage_check', 'eod_freshness_report_r4411', 'verify_eod_pages_r225']
+          checked=set(); errors=[]
+          while queue:
+              module=queue.pop()
+              if module in checked or module in sys.stdlib_module_names:
+                  continue
+              checked.add(module)
+              path=base/(module+'.py')
+              if not path.is_file():
+                  errors.append('Missing '+str(path)); continue
+              try:
+                  tree=ast.parse(path.read_text(encoding='utf-8'),filename=str(path))
+              except (OSError, SyntaxError, UnicodeError) as exc:
+                  errors.append(str(exc)); continue
+              for node in ast.walk(tree):
+                  if isinstance(node,ast.Import):
+                      queue.extend(x.name.split('.')[0] for x in node.names)
+                  elif isinstance(node,ast.ImportFrom) and node.level==0 and node.module:
+                      queue.append(node.module.split('.')[0])
+          if errors:
+              for err in sorted(errors): print('::error::'+err)
+              raise SystemExit('EOD dependency check failed; restore missing or invalid scripts before retrying.')
+          print('EOD dependency check passed:', ', '.join(sorted(checked)))
+          PYDEPS
       - name: Validate requested trading date before collection
         env:
           RAW_EXPECTED_TRADE_DATE: ${{ inputs.expected_trade_date || '' }}
