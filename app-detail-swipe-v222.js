@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R274-20261208-stock-history */
+/* CHAOPAN_RADAR_BUILD: R275-20261208-eod-gate */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -7404,7 +7404,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R274-20261208-stock-history';
+ const BUILD_ID='R275-20261208-eod-gate';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
