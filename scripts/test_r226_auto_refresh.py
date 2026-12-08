@@ -120,6 +120,10 @@ class EodDate(unittest.TestCase):
     def test_backup_stale_runs(self):self.assertIn('run_update=true',self.run_step('PYBACKUP'))
     def test_backup_current_skips(self):self.assertIn('run_update=false',self.run_step('PYBACKUP',radar_day='2026-11-27'))
     def test_backup_incomplete_market_runs(self):self.assertIn('run_update=true',self.run_step('PYBACKUP',radar_day='2026-11-27',market_day='2026-11-26'))
-    def test_backup_holiday_skips(self):self.assertIn('run_update=false',self.run_step('PYBACKUP',index_day='2026-11-26'))
+    def test_backup_old_index_is_not_holiday_proof(self):self.assertIn('run_update=true',self.run_step('PYBACKUP',index_day='2026-11-26'))
+    def test_old_index_and_old_stocks_block_after_cutoff(self):
+        with self.assertRaisesRegex(SystemExit,'Current-date EOD'):self.run_step('PYDATE',expected='2026-11-26',index_day='2026-11-26')
+    def test_manual_historical_exact_still_allowed(self):
+        self.run_step('PYDATE',expected='2026-11-26',mode='exact',trigger='workflow_dispatch')
 
 if __name__=='__main__':unittest.main()
