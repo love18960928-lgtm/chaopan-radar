@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R265-20261208-period-context */
+/* CHAOPAN_RADAR_BUILD: R266-20261208-period-ma */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4581,16 +4581,24 @@ function r265Events(context,close,p){
   const {name,last,ma}=z;
   if(close<=last.h&&p>last.h)add(name,'越前高（待週期收盤）');else if(close<last.h&&p===last.h)add(name,'觸前高');
   if(close>=last.l&&p<last.l)add(name,'破前低（待週期收盤）');else if(close>last.l&&p===last.l)add(name,'觸前低');
-  for(const n of [5,10,20,60,120,240])if(Number.isFinite(ma[n])){if(close<ma[n]&&p>=ma[n])add(name+' MA'+n,'站回參考');else if(close>=ma[n]&&p<ma[n])add(name+' MA'+n,'跌破參考');}
+  for(const n of [5,10,20,60,120,240])if(Number.isFinite(ma[n])){if(close<ma[n]&&p>=ma[n])add(name+' MA'+n,'站回參考');else if(close>=ma[n]&&p<ma[n])add(name+' MA'+n,'跌破參考');else if(close>ma[n]&&p===ma[n])add(name+' MA'+n,'觸線參考');}
   // Only downgrade a daily bullish research candidate, not an existing risk decision.
   if(z.trend==='偏弱'&&p<ma[5])add(name,'均線壓力',true);
  }
  return events;
 }
+// R266: include nearest executable MA reference crossing on both sides, not just prior extremes.
 function r265MergeKeys(c,data,lim,keys,context){
- const levels=[];for(const z of context){if(!z.last)continue;levels.push([z.name+'前高',z.last.h],[z.name+'前低',z.last.l]);}
- const candidates=r250CloseLevels(c,data,lim,levels),up=candidates.filter(z=>z.p>data.close).at(-1),down=candidates.find(z=>z.p<data.close);
- const extras=[up,down].filter(Boolean);return r250CloseLevels(c,data,lim,[...keys,...extras].map(z=>[z.name,z.p]));
+ const levels=[],maLevels=[];for(const z of context||[]){if(!z.last)continue;levels.push([z.name+'前高',z.last.h],[z.name+'前低',z.last.l]);
+  for(const n of [5,10,20,60,120,240]){const v=z.ma?.[n];if(!Number.isFinite(v)||v<=0)continue;
+   // Up: equality counts as regaining; down: strictly below, even on an exact tick.
+   const rising=v>data.close,p=r213SnapFor(c,rising?v:v-0.000001,rising?'up':'down');
+   if(Number.isFinite(p)&&p>0&&(rising?p>data.close:p<data.close))maLevels.push([z.name+' MA'+n+(rising?'站回':'跌破')+'參考',p]);
+  }
+ }
+ const nearest=rows=>[rows.filter(z=>z.p>data.close).at(-1),rows.find(z=>z.p<data.close)].filter(Boolean);
+ const candidates=r250CloseLevels(c,data,lim,levels),mas=r250CloseLevels(c,data,lim,maLevels);
+ return r250CloseLevels(c,data,lim,[...keys,...nearest(candidates),...nearest(mas)].map(z=>[z.name,z.p]));
 }
 function r265ContextMarkup(context){
  const fmt=v=>r164Fmt(v),one=z=>{if(!z.last)return `<div><b>${z.name}</b><small>${esc(z.reason)}</small></div>`;
@@ -6861,7 +6869,7 @@ function renderR177EtfDetail(r){
  const fresh=r189EtfFresh(date),research=r251ResearchMini(c);
  const makeFullChart=()=>bars.length>=5?makeChart(bars,null,state.chartDays,[],[],null,date,{indexMode:true,etfMode:true,priceAdjustment:!!r.possiblePriceAdjustment}):'<div class="empty-state">日K資料未足5根／尚未同步</div>';
  const chart=makeFullChart();
- content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R265').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
+ content.innerHTML=`<div class="detail-title r164-detail-heading r176-detail-heading r254-heading"><div class="r164-heading-id" id="modalTitle">${esc(code)} ${esc(r.name||'ETF')}<span class="r169-industry">ETF</span><small>${esc(String(globalThis.CHAOPAN_DETAIL_BUILD||'R266').split('-')[0])}</small></div><div class="r164-heading-quote"><strong>${r177Fixed(close)}</strong><small class="${r164PctColor(m.change)}">${r177Pct(m.change)}</small></div></div><div class="r176-one-page r258-etf" data-etf-id="${esc(code)}">${r252Card(c)}<div class="r239-etf-income" aria-label="ETF淨值及配息">${r195EtfExtra(r,m)}${r196IncomeMarkup(r)}</div>${research}<details class="r176-full-chart r182-full" open><summary>ETF K線圖</summary><div class="r182-range">${[20,60,120].map(x=>`<button type="button" data-r182-days="${x}" class="${state.chartDays===x?'active':''}">${x}日</button>`).join('')}</div><div class="r182-chart">${chart}</div><small>原始成交價日K｜${esc(date||'待核對')}</small></details></div>`;
  const root=content.querySelector('.r258-etf');r258BindEtf(root,c,r,m,fresh);r264BindPeriods(root.querySelector('.r176-full-chart'),c);
  root.querySelectorAll('[data-r182-days]').forEach(b=>b.onclick=()=>{state.chartDays=Number(b.dataset.r182Days);root.querySelector('.r182-chart').innerHTML=makeFullChart();root.querySelectorAll('[data-r182-days]').forEach(x=>x.classList.toggle('active',x===b));});
  root.querySelector('.r167-index-open')?.addEventListener('click',()=>globalThis.ChaopanHomeIndexR168?.open?.(c));
@@ -7218,7 +7226,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R265-20261208-period-context';
+ const BUILD_ID='R266-20261208-period-ma';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
