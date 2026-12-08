@@ -15,5 +15,5 @@ t('defense takes precedence',()=>assert.equal(ctx.r252Outcome({m,label:'防守�
 t('loss not a profit label',()=>assert.equal(ctx.r252Outcome({m:{...m,ret:-.01,stall:true},label:'轉弱／保護觀察'},[],{net:-100},null,null),'減碼觀察'));
 t('unknown price and missing cost not profit',()=>{assert.equal(ctx.r252Outcome(null,[],null,null,null),'待核對');assert.equal(ctx.r252Outcome({m:{...m,stall:true},label:'轉弱／保護觀察'},[],null,null,null),'風險觀察');});
 t('actual net scenario includes sale fees',()=>{const x=ctx.r228Net(4691.91,200,4235,{fee:.1425,tax:.3});assert.equal(x.net,-95130);assert(x.net<0);});
-t('compact route uses new card and only one bottom original chart',()=>{assert(src.includes('card.innerHTML=r252Card(c);r252Bind(card,c)'));assert(src.includes('extra.innerHTML=r251ResearchMini(c)'));assert(src.includes("summary.textContent='個股K線圖'"));assert(src.includes('details.append(chart);page.append(details)'));});
+t('compact route uses new card and only one bottom original chart',()=>{assert(src.includes('card.innerHTML=r252Card(c);r252Bind(card,c)'));assert(src.includes('extra.innerHTML=r251ResearchMini(c)'));assert(src.includes("summary.textContent='個股K線圖'"));assert(src.includes('details.append(chart);r264BindPeriods(details,c);page.append(details)'));});
 console.log(`${count}/${count} passed`);
