@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R275-20261208-eod-gate */
+/* CHAOPAN_RADAR_BUILD: R276-20261209-divergence */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4232,7 +4232,9 @@ function r251RefreshScenario(root,c,data,cost,qty,fees,plan){
 }
 // R272: causal index drawdown / bottom-probe research. No orders, no look-ahead.
 function r272Drawdown(bars){
+
  if(!Array.isArray(bars)||bars.length<21||!bars.every((b,i)=>Array.isArray(b)&&r211HoldingDate(b[0])&&(!i||b[0]>bars[i-1][0])&&b.slice(1,5).length===4&&b.slice(1,5).every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&b[2]>=Math.max(b[1],b[4])&&b[3]<=Math.min(b[1],b[4])))return [];
+ const divergence=r276Divergence(bars);
  const out=[];let active=false,low=null,foot=0,neck=null,reboundHigh=null,rebounding=false,confirmed=false,stable=0,recovery=0,peak=null,lowDate=null;
  for(let i=20;i<bars.length;i++){
   const [date,o,h,l,c]=bars[i],p=bars[i-1],ma=n=>bars.slice(i-n+1,i+1).reduce((s,b)=>s+b[4],0)/n;
@@ -4268,10 +4270,34 @@ function r272Drawdown(bars){
    }
    if(active&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
   }
-  out.push({date,phase,event,foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,dd,day,ma5:m5,ma10:m10,ma20:m20});
+  out.push({date,phase,event,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,dd,day,ma5:m5,ma10:m10,ma20:m20});
  }
  return out;
 }
+// R276: causal oscillator divergence at confirmed historical price pivots.
+function r276Divergence(bars){
+ const out=[];let k=50,e12=bars[0]?.[4],e26=e12,dea=0,g=0,l=0,prevLow=null,prevHigh=null;
+ for(let i=0;i<bars.length;i++){
+  const c=bars[i][4],delta=i?c-bars[i-1][4]:0;
+  if(i<=14){g+=Math.max(delta,0)/14;l+=Math.max(-delta,0)/14;}else{g=(13*g+Math.max(delta,0))/14;l=(13*l+Math.max(-delta,0))/14;}
+  e12+=(c-e12)*2/13;e26+=(c-e26)*2/27;const dif=e12-e26;dea+=(dif-dea)*2/10;
+  if(i>=8){const w=bars.slice(i-8,i+1),hi=Math.max(...w.map(b=>b[2])),lo=Math.min(...w.map(b=>b[3]));k=(2*k+(hi===lo?50:100*(c-lo)/(hi-lo)))/3;}
+  const x={k,macd:dif-dea,rsi:l===0?(g===0?50:100):100-100/(1+g/l),bull:[],bear:[],pivotDate:null};out.push(x);
+  if(i<37)continue;
+  const j=i-2,b=bars[j],w=bars.slice(j-2,j+3),v=out[j];
+  for(const [side,idx] of [['bull',3],['bear',2]]){
+   const low=side==='bull',pivot=w.every((z,n)=>n===2||(low?b[idx]<z[idx]:b[idx]>z[idx]));if(!pivot)continue;
+   const prev=low?prevLow:prevHigh;
+   if(prev&&j-prev.j<=60&&(low?b[idx]<prev.price:b[idx]>prev.price)){
+    for(const [key,label] of [['k','KD'],['macd','MACD'],['rsi','RSI']])if(low?v[key]>prev.v[key]:v[key]<prev.v[key])x[side].push(label);
+    if(x[side].length)x.pivotDate=b[0];
+   }
+   const next={j,price:b[idx],v};if(low)prevLow=next;else prevHigh=next;
+  }
+ }
+ return out;
+}
+
 function r272IndexSignals(raw,date){
  const sessions=r214Sessions?.dates;
  if(!Array.isArray(raw)||!Array.isArray(sessions))return [];
@@ -4282,7 +4308,7 @@ function r272IndexSignals(raw,date){
 function r272SignalText(s){return s?`${s.phase}${s.low!==null?'｜腳底 '+r164Fmt(s.low):''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}`:'跌勢警訊待核對';}
 function r272IndexPanel(raw,date){
  const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
- return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
+ return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small><div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
 }
 
 function r251MarketLights(c){
@@ -7404,7 +7430,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R275-20261208-eod-gate';
+ const BUILD_ID='R276-20261209-divergence';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
