@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R303-20261209-market-isolation */
+/* CHAOPAN_RADAR_BUILD: R304-20261209-contiguous-risk */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4300,10 +4300,15 @@ function r276Divergence(bars){
 
 function r272IndexSignals(raw,date){
  const sessions=r214Sessions?.dates;
- if(!Array.isArray(raw)||!Array.isArray(sessions))return [];
- const a=raw.filter(b=>b[0]<=date),days=a.map(b=>b[0]);
- if(days.at(-1)!==date||sessions.filter(d=>d>=days[0]&&d<=date).join('|')!==days.join('|'))return [];
- return r272Drawdown(a);
+ if(!Array.isArray(raw)||!Array.isArray(sessions)||!sessions.length)return [];
+ if(sessions.some((d,i)=>!r211HoldingDate(d)||(i&&d<=sessions[i-1])))return [];
+ const a=raw.filter(b=>Array.isArray(b)&&b[0]<=date),days=a.map(b=>b[0]);
+ if(days.at(-1)!==date||days.some((d,i)=>!r211HoldingDate(d)||(i&&d<=days[i-1])))return [];
+ let j=sessions.indexOf(date),i=days.length-1;
+ if(j<0)return [];
+ while(i>=0&&j>=0&&days[i]===sessions[j]){i--;j--;}
+ const recent=a.slice(i+1);
+ return recent.length>=21?r272Drawdown(recent):[];
 }
 function r272SignalText(s){return s?`${s.phase}${s.low!==null?'｜腳底 '+r164Fmt(s.low):''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}`:'跌勢警訊待核對';}
 // R277: completed, calendar-verified period context; research only.
@@ -7480,7 +7485,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R303-20261209-market-isolation';
+ const BUILD_ID='R304-20261209-contiguous-risk';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
