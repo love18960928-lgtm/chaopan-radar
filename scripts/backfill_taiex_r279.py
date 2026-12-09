@@ -8,10 +8,12 @@ import update_taiex_daily as src
 def extend(old, today, fetcher=src.monthly, batch=12, delay=1):
     rows=src.verified_rows(old,today)
     done=set(old.get('r279VerifiedMonths',[]))
-    months=[m for m in src.months_back(today,(today.year-1999)*12+today.month) if m.strftime('%Y-%m') not in done and m<today.replace(day=1)]
+    months=[m for m in src.months_back(today,(today.year-1999)*12+today.month) if m.strftime('%Y-%m') not in done and m<dt.date.fromisoformat(old['asOf']).replace(day=1)]
     failures=[]
     attempts=dict(old.get("r280Attempts",{}))
-    months.sort(key=lambda m:(attempts.get(m.strftime("%Y-%m"),0),m))
+    # Extend the newest contiguous history first; isolated old islands cannot
+    # safely contribute to chart indicators until the intervening gap is filled.
+    months.sort(key=lambda m:(attempts.get(m.strftime("%Y-%m"),0),-m.toordinal()))
     for m in months[:batch]:
         key=m.strftime('%Y-%m')
         attempts[key]=attempts.get(key,0)+1
