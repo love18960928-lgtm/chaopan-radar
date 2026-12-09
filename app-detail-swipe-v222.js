@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R312-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R313-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6421,6 +6421,11 @@ const R168HomeIndex=(()=>{
 #r168-index-modal.r172-expanded .r171-viewport svg{width:100%;height:100%;max-width:none;min-width:0;max-height:none;flex:1 1 0!important;aspect-ratio:auto!important}
 #r168-index-modal.r172-expanded .r171-viewport{display:block!important}
 #r168-index-modal.r172-expanded .r168-range{position:absolute;top:5px;left:35%;right:17%;justify-content:center;z-index:1}
+#r168-index-modal.r172-expanded .r313-controls{display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+#r168-index-modal.r172-expanded .r313-controls .r168-range{position:static;flex:none;gap:2px}
+#r168-index-modal.r172-expanded .r313-controls button{font-size:10px;padding:2px 4px;white-space:nowrap;min-width:0}
+#r168-index-modal.r172-expanded .r168-head strong{font-size:12px;white-space:nowrap;margin-right:0}
+#r168-index-modal.r172-expanded .r171-inspector{max-height:36px;overflow:auto}
 }
 `;document.head.appendChild(style);
  }
@@ -6453,7 +6458,7 @@ const R168HomeIndex=(()=>{
   const panel=document.querySelector('#r168-index-panel');
   const wide=zoomed&&innerWidth>innerHeight;
   const chartWidth=Math.max(260,panel.clientWidth-(wide?20:32));
-  const chartHeight=wide?Math.max(150,panel.clientHeight-115):366;
+  const chartHeight=wide?Math.max(150,panel.clientHeight-76):366;
   const visibleCount=Math.min(Math.max(1,Math.floor((chartWidth-89)/32)),currentDays,bars.length), earliest=Math.max(visibleCount,bars.length-currentDays+visibleCount);
   const end=chartEnd===null?bars.length:Math.max(earliest,Math.min(bars.length,chartEnd));
   chartEnd=end;
@@ -6491,6 +6496,7 @@ const R168HomeIndex=(()=>{
   result.querySelectorAll('[data-r308-period]').forEach(b=>b.onclick=()=>{periodMode=b.dataset.r308Period;chartEnd=null;selectedDate=null;render();});
   document.querySelectorAll('[data-r168-days]').forEach(b=>{b.textContent=b.dataset.r168Days+(periodMode==='day'?'日':'根');b.setAttribute('aria-pressed',String(Number(b.dataset.r168Days)===currentDays));});
   const viewport=result.querySelector('[data-r171-viewport]'),canvas=viewport?.querySelector('svg'),inspector=result.querySelector('[data-r171-inspector]');
+
   if(canvas&&inspector){
    
    const cross=document.createElementNS('http://www.w3.org/2000/svg','line');
@@ -6520,6 +6526,12 @@ const R168HomeIndex=(()=>{
   result.querySelectorAll('[data-r171-zoom]').forEach(b=>b.addEventListener('click',()=>{currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(b.dataset.r171Zoom==='in'?.76:1.32))));render()}));
   result.querySelectorAll('[data-r171-toggle]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.r171Toggle;if(key==='fib')showFib=!showFib;else if(key==='range')showRange=!showRange;else showGaps=!showGaps;render()}));
   result.querySelector('[data-r171-full]')?.addEventListener('click',()=>{toggleFull()});
+  const head=panel.querySelector('.r168-head'),range=panel.querySelector('.r168-range');
+  if(range&&range.parentElement!==panel)panel.insertBefore(range,result);
+  head.querySelector('.r313-controls')?.remove();
+  if(wide){const controls=document.createElement('div');controls.className='r313-controls';head.insertBefore(controls,head.querySelector('[data-r308-full]'));controls.append(range);result.querySelectorAll('.r171-toolbar').forEach(t=>controls.append(t));}
+  else if(range&&range.parentElement!==panel)panel.insertBefore(range,result);
+
  }
 
  async function toggleFull(){zoomed=!zoomed;const node=document.querySelector('#r168-index-modal');node?.classList.toggle('r172-expanded',zoomed);render();try{if(zoomed){if(!document.fullscreenElement&&node?.requestFullscreen)await node.requestFullscreen();await screen.orientation?.lock?.('landscape');}else{screen.orientation?.unlock?.();if(document.fullscreenElement===node)await document.exitFullscreen();}}catch(e){/* CSS full viewport remains available; manual rotation supported. */}}
@@ -6831,7 +6843,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   if(asOf&&previous!==String(asOf))return '<div class="empty-state">個股收盤日與最後一根K線不同，走勢圖待核對</div>';
   const length=Number(days);if(!Number.isInteger(length)||length<1)return '<div class="empty-state">K線顯示期間無效</div>';
   let data=all.slice(-length);
-  const W=opts.chartWidth||680,H=opts.chartHeight||366,P=opts.compactFib?24:126,plotW=W-P-65,top=20,kHeight=H-113,volTop=H-72,volHeight=42;
+  const W=opts.chartWidth||680,H=opts.chartHeight||366,P=opts.compactFib?24:126,plotW=W-P-65,top=20,kHeight=H-(opts.compactFib?65:113),volTop=H-(opts.compactFib?39:72),volHeight=opts.compactFib?20:42;
   const included=(supports||[]).map(s=>numeric(s.lower)).filter(v=>v!==null&&v>0);
   if(mainDefense?.lower>0)included.push(Number(mainDefense.lower));
   // Candle scale belongs to the selected time window. An old 645-dollar
@@ -7546,7 +7558,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R312-20261210-index-view';
+ const BUILD_ID='R313-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
