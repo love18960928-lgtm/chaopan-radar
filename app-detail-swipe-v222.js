@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R313-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R314-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6512,8 +6512,12 @@ const R168HomeIndex=(()=>{
     cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
    const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());if(local.x<24||local.x>chartWidth-65)return;select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-24)/(chartWidth-89)*shown.length))));};
-   let drag=false,startX=0;canvas.style.touchAction='pan-y';canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary)return;drag=true;startX=e.clientX;canvas.setPointerCapture?.(e.pointerId);locate(e)});canvas.addEventListener('pointerup',e=>{if(!drag)return;const dx=e.clientX-startX;if(Math.abs(dx)>25){chartEnd=Math.max(earliest,Math.min(bars.length,end-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/canvas.getBoundingClientRect().width*visibleCount))));render();}});
-   canvas.addEventListener('pointermove',e=>{if(drag)locate(e)});['pointerup','pointercancel','pointerleave'].forEach(name=>canvas.addEventListener(name,()=>{drag=false}));canvas.addEventListener('click',locate);
+   // Separate crosshair dragging from background history panning; no synthetic click replay.
+   let gesture=null;canvas.style.touchAction='pan-y';
+   canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=canvas.getScreenCTM();if(!m)return;const local=pt.matrixTransform(m.inverse());const cx=Number(cross.getAttribute('x1'));gesture={id:e.pointerId,x:e.clientX,y:e.clientY,cross:Math.abs(local.x-cx)<=12};canvas.setPointerCapture?.(e.pointerId);});
+   canvas.addEventListener('pointermove',e=>{if(gesture?.id===e.pointerId&&gesture.cross)locate(e);});
+   canvas.addEventListener('pointerup',e=>{if(gesture?.id!==e.pointerId)return;const g=gesture;gesture=null;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(g.cross){locate(e);return;}if(Math.abs(dx)>25&&Math.abs(dx)>Math.abs(dy)){chartEnd=Math.max(earliest,Math.min(bars.length,end-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/canvas.getBoundingClientRect().width*visibleCount))));if(chartEnd!==end)render();}else if(Math.abs(dx)<=25&&Math.abs(dy)<=25)locate(e);});
+   canvas.addEventListener('pointercancel',()=>{gesture=null;});
    select(Math.max(0,shown.findIndex(b=>b.date===selectedDate)>=0?shown.findIndex(b=>b.date===selectedDate):shown.length-1));
    if(zoomed)viewport.scrollLeft=0;
    if(wide){const w=viewport.clientWidth,h=viewport.clientHeight;if(w>0&&h>0){canvas.style.width='100%';canvas.style.height='100%';canvas.setAttribute('preserveAspectRatio','xMidYMid meet');}}
@@ -7558,7 +7562,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R313-20261210-index-view';
+ const BUILD_ID='R314-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
