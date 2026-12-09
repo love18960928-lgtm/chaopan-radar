@@ -23,6 +23,9 @@ BACKUP='https://www.twse.com.tw/'
 INDEX_PATHS=('TAIEX/MI_5MINS_HIST','indicesReport/MI_5MINS_HIST')
 
 def roc_date(raw):
+    parts=str(raw).strip().replace('-', '/').split('/')
+    if len(parts)==3:
+        y,m,d=map(int,parts); return dt.date(y+1911 if y<1911 else y,m,d).isoformat()
     value=str(raw).strip().replace('/', '').replace('-', '')
     if not value.isdigit() or len(value) not in (7,8):
         raise ValueError('Invalid ROC date '+str(raw))
@@ -73,7 +76,7 @@ def monthly(month, report):
                     if attempt==0:time.sleep(.5)
     raise RuntimeError('TWSE historical data unavailable: '+ '; '.join(errors[-5:]))
 
-HISTORY_LIMIT=1200
+HISTORY_LIMIT=20000
 DEFAULT_HISTORY_MONTHS=16
 MAX_HISTORY_MONTHS=60
 MIN_HISTORY=260
@@ -198,9 +201,9 @@ def protect_manual_refresh(old, incoming, today):
     # Never silently replace a known historical date with a gap.
     merged=preserve_verified_overlap(previous,fresh)
     all_days=sorted(set(previous)|set(fresh))[-HISTORY_LIMIT:]
-    if any(d not in fresh for d in all_days):
+    if any(d not in fresh for d in all_days if d>=min(fresh)):
         raise ValueError('Incomplete index refresh; existing history preserved')
-    return dict(incoming,bars=[merged[d] for d in all_days])
+    return {**old,**incoming,"bars":[({**previous,**merged})[d] for d in all_days]}
 
 def expand_history(old, today, history_months, fetcher=monthly, minimum=None):
     """Explicit historical expansion; fail closed on any missing month or overlap.
