@@ -8,7 +8,13 @@ from test_r225_index_overlap import snapshot, fetch, TODAY, ns
 class CalendarHistory(unittest.TestCase):
     def test_extended_history_cap(self):
         obj=src.produce(TODAY,fetch,60)
-        self.assertEqual(len(obj['bars']),1200)
+        expected=sorted({row[0] for month in src.months_back(TODAY,60) for row in fetch(month,'TAIEX/MI_5MINS_HIST')})
+        self.assertEqual(src.HISTORY_LIMIT,20000)
+        self.assertEqual([b[0] for b in obj['bars']],expected)
+        self.assertGreater(len(obj['bars']),1200)
+        with patch.object(src,'HISTORY_LIMIT',1200):
+            capped=src.produce(TODAY,fetch,60)
+        self.assertEqual([b[0] for b in capped['bars']],expected[-1200:])
         self.assertEqual(len(obj['months']),60)
         self.assertEqual(obj['missingMonths'],[])
         self.assertEqual(obj['asOf'],TODAY.isoformat())

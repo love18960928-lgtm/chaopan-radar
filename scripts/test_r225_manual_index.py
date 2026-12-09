@@ -23,7 +23,8 @@ class ManualIndex(unittest.TestCase):
         old=snapshot();new=snapshot();new['bars'].pop(100)
         with self.assertRaisesRegex(ValueError,'Incomplete'):src.protect_manual_refresh(old,new,TODAY)
     def test_short_refresh(self):
-        with self.assertRaisesRegex(ValueError,'Incomplete'):src.protect_manual_refresh(snapshot(),snapshot(60),TODAY)
+        old=snapshot(); new=snapshot(60)
+        self.assertEqual(src.protect_manual_refresh(old,new,TODAY)['bars'],old['bars'])
     def test_rollover(self):
         old=snapshot(src.HISTORY_LIMIT);new=snapshot(src.HISTORY_LIMIT,last='2026-11-27')
         self.assertEqual(src.protect_manual_refresh(old,new,TODAY)['bars'],new['bars'])
@@ -35,7 +36,8 @@ class ManualIndex(unittest.TestCase):
             cwd=os.getcwd()
             try:
                 os.chdir(tmp); p=Path('data/taiex-daily.json');p.parent.mkdir();p.write_text(json.dumps(snapshot()));old=p.read_bytes()
-                with patch.object(src,'produce',return_value=snapshot(60)):
+                incoming=snapshot(); incoming['bars'].pop(100)
+                with patch.object(src,'produce',return_value=incoming):
                     with self.assertRaisesRegex(ValueError,'Incomplete'):src.main()
                 self.assertEqual(p.read_bytes(),old);self.assertFalse(p.with_suffix('.json.tmp').exists())
             finally:os.chdir(cwd)
