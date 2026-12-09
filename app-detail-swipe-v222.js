@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R316-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R317-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6458,8 +6458,8 @@ const R168HomeIndex=(()=>{
   const panel=document.querySelector('#r168-index-panel');
   const wide=zoomed&&innerWidth>innerHeight;
   const chartWidth=Math.max(260,panel.clientWidth-(wide?20:32));
-  const chartHeight=wide?Math.max(150,panel.clientHeight-76):Math.round(chartWidth*.72);
-  const visibleCount=Math.min(Math.max(1,Math.floor((chartWidth-89)/(wide?32:11))),currentDays,bars.length), earliest=Math.max(visibleCount,bars.length-currentDays+visibleCount);
+  const chartHeight=wide?Math.max(150,panel.clientHeight-76):Math.round(chartWidth*.95);
+  const visibleCount=Math.min(wide?Math.max(1,Math.floor((chartWidth-89)/32)):currentDays,currentDays,bars.length), earliest=visibleCount;
   const end=chartEnd===null?bars.length:Math.max(earliest,Math.min(bars.length,chartEnd));
   chartEnd=end;
   const history=bars.slice(0,end),shown=history.slice(-visibleCount);
@@ -6472,7 +6472,7 @@ const R168HomeIndex=(()=>{
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
 
-  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
   result.innerHTML=`<div class="r168-result r171-chart" data-r171-version="R174">
@@ -6512,18 +6512,19 @@ const R168HomeIndex=(()=>{
     cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
    const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-24)/(chartWidth-89)*shown.length))));};
-   // R316: chart pointer gestures select only; history paging is explicit via toolbar.
+   // R317: tap selects; drag starting on crosshair selects; background drag pans.
    let gesture=null;canvas.style.touchAction='none';
-   canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;gesture=e.pointerId;canvas.setPointerCapture?.(e.pointerId);locate(e);});
-   canvas.addEventListener('pointermove',e=>{if(gesture===e.pointerId)locate(e);});
-   canvas.addEventListener('pointerup',e=>{if(gesture!==e.pointerId)return;locate(e);gesture=null;});
+   const localX=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=canvas.getScreenCTM();return m?pt.matrixTransform(m.inverse()).x:null;};
+   canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;const x=localX(e);if(x===null)return;gesture={id:e.pointerId,x,select:Math.abs(x-Number(cross.getAttribute('x1')))<8};canvas.setPointerCapture?.(e.pointerId);if(gesture.select)locate(e);});
+   canvas.addEventListener('pointermove',e=>{if(gesture?.id===e.pointerId&&gesture.select)locate(e);});
+   canvas.addEventListener('pointerup',e=>{if(gesture?.id!==e.pointerId)return;const g=gesture;gesture=null;const x=localX(e);if(x===null)return;const dx=x-g.x;if(g.select||Math.abs(dx)<8){locate(e);return;}const shift=Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)*shown.length/(chartWidth-89)));const next=Math.max(earliest,Math.min(bars.length,end-shift));if(next!==end){chartEnd=next;render();}});
    canvas.addEventListener('pointercancel',()=>{gesture=null;});
    canvas.addEventListener('lostpointercapture',()=>{gesture=null;});
    select(Math.max(0,shown.findIndex(b=>b.date===selectedDate)>=0?shown.findIndex(b=>b.date===selectedDate):shown.length-1));
    if(zoomed)viewport.scrollLeft=0;
    if(wide){const w=viewport.clientWidth,h=viewport.clientHeight;if(w>0&&h>0){canvas.style.width='100%';canvas.style.height='100%';canvas.setAttribute('preserveAspectRatio','xMidYMid meet');}}
    let pinch=null;
-   viewport.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
+   viewport.addEventListener('touchstart',e=>{if(e.touches.length===2){gesture=null;pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)}},{passive:true});
    viewport.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(d>pinch*1.28||d<pinch*.78){const growing=d>pinch;pinch=null;currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(growing?.76:1.32))));render();}},{passive:true});
    viewport.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null},{passive:true});
   }
@@ -6965,7 +6966,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   const defenseMarkers=new Map(historicalDefense.filter(e=>e.index>=visibleStartIndex).map(e=>[e.index-visibleStartIndex,e]));
   data.forEach((b,i)=>{const x=P+step*(i+.5),[date,o,h,l,c,v]=[b[0],Number(b[1]),Number(b[2]),Number(b[3]),Number(b[4]),Number(b[5])];const color=c>=o?'#ff777f':'#3bd1b4';let yo=py(o),yc=py(c),yh=py(h),yl=py(l);svg+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yh.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${color}" stroke-width="1.1"/><rect x="${(x-barW/2).toFixed(1)}" y="${Math.min(yo,yc).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.6,Math.abs(yo-yc)).toFixed(1)}" fill="${color}" rx=".5"/>${noVolume?'':`<rect x="${(x-barW/2).toFixed(1)}" y="${(volTop+volHeight*(1-v/maxV)).toFixed(1)}" width="${barW.toFixed(1)}" height="${(volHeight*v/maxV).toFixed(1)}" fill="${color}" opacity=".7"/>`}`;const warning=defenseMarkers.get(i);if(warning){const colors={zero:'#94a3b8',first:'#f59e0b',second:'#ef4444'},numbers={zero:'0',first:'1',second:'2'};const markY=Math.max(top+10,py(h)-13);svg+=`<circle cx="${x.toFixed(1)}" cy="${markY.toFixed(1)}" r="8" fill="${colors[warning.stage]}" stroke="#0d1a29" stroke-width="1"/><text x="${x.toFixed(1)}" y="${(markY+3.6).toFixed(1)}" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">${numbers[warning.stage]}</text>`;}if(i===0||i===Math.floor(data.length/2)||i===data.length-1){svg+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="${i===0?'start':i===data.length-1?'end':'middle'}" font-size="12" fill="#91aabd">${esc(opts.periodMode&&opts.periodMode!=="day"?date.slice(0,7):date.slice(5))}</text>`}});
   const chartReview=opts?.priceAdjustment?'價格調整待核對，費波那契／缺口暫不認證':!fibReady?'費波那契資料待核對（缺口另按各自交易日審查）':'';
-  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);svg+=r307MarkerSvg(items,x,y,b[0],opts.compactFib?1.25:Math.min(1,Math.max(.45,step/25)));}});}
+  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);svg+=r307MarkerSvg(items,x,y,b[0],opts.markerScale??(opts.compactFib?1.25:Math.min(1,Math.max(.45,step/25))));}});}
   return svg+'</svg>'+(!opts.compactFib&&chartReview?`<div role="status" class="range-status">${esc(chartReview)}</div>`:'');
 }
 // V2.2 swipe fix: listen on the whole detail sheet, not only its tiny top navigator.
@@ -7563,7 +7564,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R316-20261210-index-view';
+ const BUILD_ID='R317-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
