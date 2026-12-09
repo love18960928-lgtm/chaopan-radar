@@ -43,7 +43,7 @@ jobs:
            github.event.workflow_run.head_branch == 'main' &&
            github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -173,6 +173,10 @@ jobs:
               print('R193_INDEX_OK',obj['asOf'],len(rows),'target',minimum,flush=True)
           if __name__=='__main__': main()
           PYINDEX
+      - name: R279 resume historical months
+        if: ${{ !inputs.publish_only }}
+        timeout-minutes: 12
+        run: python -u scripts/backfill_taiex_r279.py
       - name: Commit only independent TAIEX feed with safe retry
         if: ${{ !inputs.publish_only }}
         run: |
@@ -187,7 +191,7 @@ jobs:
             base=$(git rev-parse HEAD^)
             git merge-base --is-ancestor "$base" origin/main || { echo "::error::Remote history changed"; exit 1; }
             if [ "$base" != "$(git rev-parse origin/main)" ]; then
-              if ! git diff --quiet "$base" origin/main -- data/taiex-daily.json scripts/update_taiex_daily.py .github/workflows/taiex-daily.yml; then
+              if ! git diff --quiet "$base" origin/main -- data/taiex-daily.json scripts/update_taiex_daily.py scripts/backfill_taiex_r279.py .github/workflows/taiex-daily.yml; then
                 echo "::error::TAIEX inputs or TAIEX output changed remotely; run new workflow; no data overwritten"; exit 1
               fi
               if ! git rebase origin/main; then git rebase --abort || true; exit 1; fi
