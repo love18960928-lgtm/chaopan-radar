@@ -6452,8 +6452,9 @@ const R168HomeIndex=(()=>{
    result.querySelector('.r168-retry')?.addEventListener('click',()=>{result.textContent='重新讀取官方指數資料…';Promise.resolve(R166IndexDaily.retry()).then(render).catch(render)});
    return;
   }
+  const missingVolumeDates=new Set(bars.filter(b=>b.volume==null).map(b=>b.date));
   let periodRows=null;
-  if(periodMode!=='day'){const matrix=bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);const agg=r264Aggregate(matrix,periodMode,matrix.at(-1)[0],r214Sessions?.dates);if(!agg.ok){result.textContent=agg.reason;return;}periodRows=agg.rows;bars=periodRows.map(g=>({date:g.last,open:g.o,high:g.h,low:g.l,close:g.c,volume:g.v}));}
+  if(periodMode!=='day'){const matrix=bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);const agg=r264Aggregate(matrix,periodMode,matrix.at(-1)[0],r214Sessions?.dates);if(!agg.ok){result.textContent=agg.reason;return;}periodRows=agg.rows;bars=periodRows.map(g=>({date:g.last,open:g.o,high:g.h,low:g.l,close:g.c,volume:g.dates.some(d=>missingVolumeDates.has(d))?null:g.v}));}
   if(header)header.textContent=indexTitle+'｜'+periodLabels[periodMode]+' 圖';
   const panel=document.querySelector('#r168-index-panel');
   const wide=zoomed&&innerWidth>innerHeight;
@@ -6467,12 +6468,13 @@ const R168HomeIndex=(()=>{
   const previous=bars.at(-2),diff=previous?(realLast.close/previous.close-1)*100:0;
   const maAt=(position,n)=>position+1<n?null:bars.slice(position+1-n,position+1).reduce((v,b)=>v+b.close,0)/n;
   const tone=diff>0?'#ff888c':diff<0?'#48d2a0':'#f3f6fa';
-  const verifiedVolume=history.every(x=>x.volume!==null);
+  const verifiedVolume=shown.every(x=>x.volume!=null);
   // Use exactly the stock's makeChart SVG renderer, not the old small index-only drawing.
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
 
   const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const fibAvailable=svg.includes('class="chaopan-fib-layer"');
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
   result.innerHTML=`<div class="r168-result r171-chart" data-r171-version="R174">
@@ -6482,7 +6484,7 @@ const R168HomeIndex=(()=>{
      <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
      <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
-     <button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib}">費波</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps}">缺口</button>
+     <button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib&&fibAvailable}" ${fibAvailable?'':'disabled title="完整週期或有效波段不足"'}>費波${fibAvailable?'':'待核'}</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps&&periodMode==='day'}" ${periodMode==='day'?'':'disabled title="缺口僅按日K交易日核對"'}>缺口</button>
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點K棒</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
@@ -6556,7 +6558,7 @@ const R168HomeIndex=(()=>{
   document.body.append(node);
   node.querySelector('.r168-close:not([data-r308-full])').addEventListener('click',close);node.querySelector('[data-r308-full]').addEventListener('click',toggleFull);
   node.addEventListener('click',e=>{if(e.target===node)close()});
-  node.querySelector('.r168-range').addEventListener('click',e=>{const b=e.target.closest('[data-r168-days]');if(!b)return;currentDays=Number(b.dataset.r168Days);chartEnd=null;node.querySelectorAll('[data-r168-days]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.r168Days)===currentDays)));render();});
+  node.querySelector('.r168-range').addEventListener('click',e=>{const b=e.target.closest('[data-r168-days]');if(!b)return;currentDays=Number(b.dataset.r168Days);chartEnd=null;selectedDate=null;node.querySelectorAll('[data-r168-days]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.r168Days)===currentDays)));render();});
   return node;
  }
  let indexContext=null;
@@ -6946,7 +6948,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   // unfilled gaps in the visible price scale; older filled gaps stay hidden.
   const visibleStart=all.length-data.length;
   const latestClose=Number(all[all.length-1][4]);
-  const visibleGaps=(opts?.priceAdjustment?[]:detectPriceGaps(all.slice(Math.max(0,visibleStart-1)),r214Sessions?.dates,indexMode&&!opts?.etfMode).map(g=>({...g,index:g.index+Math.max(0,visibleStart-1)}))).filter(g=>g.filledAt<0&&g.index>=visibleStart&&g.remainingLower<hi&&g.remainingUpper>lo)
+  const visibleGaps=(opts?.priceAdjustment||periodFib?[]:detectPriceGaps(all.slice(Math.max(0,visibleStart-1)),r214Sessions?.dates,indexMode&&!opts?.etfMode).map(g=>({...g,index:g.index+Math.max(0,visibleStart-1)}))).filter(g=>g.filledAt<0&&g.index>=visibleStart&&g.remainingLower<hi&&g.remainingUpper>lo)
     .sort((a,b)=>Math.abs((a.remainingLower+a.remainingUpper)/2-latestClose)-Math.abs((b.remainingLower+b.remainingUpper)/2-latestClose)).slice(0,2)
     .sort((a,b)=>a.index-b.index);
   if(visibleGaps.length){
