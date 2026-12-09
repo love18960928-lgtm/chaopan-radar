@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R319-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R320-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6482,7 +6482,7 @@ const R168HomeIndex=(()=>{
      <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
      <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
-     <button type="button" data-r171-toggle="fib" aria-pressed="${showFib}">費波</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps}">缺口</button>
+     <button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib}">費波</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps}">缺口</button>
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點K棒</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
@@ -6501,6 +6501,7 @@ const R168HomeIndex=(()=>{
    
    const cross=document.createElementNS('http://www.w3.org/2000/svg','line');
    cross.setAttribute('stroke','#f2cf75');cross.setAttribute('stroke-width','1.5');cross.setAttribute('stroke-dasharray','4 4');cross.setAttribute('pointer-events','none');canvas.append(cross);
+   const handle=document.createElementNS('http://www.w3.org/2000/svg','circle');handle.setAttribute('r','7');handle.setAttribute('fill','#f2cf75');handle.setAttribute('cy','20');handle.setAttribute('aria-label','拖曳日期');canvas.append(handle);
    const select=i=>{
     if(i<0||i>=shown.length)return;
     const b=shown[i],position=end-shown.length+i,prev=bars[position-1];
@@ -6509,7 +6510,7 @@ const R168HomeIndex=(()=>{
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
-    cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
+    handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
    const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-24)/(chartWidth-89)*shown.length))));};
    // R319: screen-space hit test, immutable gesture mode, bounded history.
@@ -6517,7 +6518,7 @@ const R168HomeIndex=(()=>{
    const localX=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=canvas.getScreenCTM();return m?pt.matrixTransform(m.inverse()).x:null;};
    const crossScreenX=()=>{const pt=canvas.createSVGPoint();pt.x=Number(cross.getAttribute('x1'));pt.y=20;const m=canvas.getScreenCTM();return m?pt.matrixTransform(m).x:NaN;};
    const consume=e=>{if(e.cancelable)e.preventDefault();e.stopPropagation();};
-   canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||gesture)return;const x=localX(e);if(x===null)return;consume(e);gesture={id:e.pointerId,x,clientX:e.clientX,clientY:e.clientY,select:Math.abs(e.clientX-crossScreenX())<=24};canvas.setPointerCapture?.(e.pointerId);});
+   canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary||gesture)return;const x=localX(e);if(x===null)return;consume(e);gesture={id:e.pointerId,x,clientX:e.clientX,clientY:e.clientY,select:Math.abs(e.clientX-crossScreenX())<=24 || e.target===handle};canvas.setPointerCapture?.(e.pointerId);});
    canvas.addEventListener('pointermove',e=>{if(gesture?.id!==e.pointerId)return;consume(e);if(gesture.select)locate(e);});
    canvas.addEventListener('pointerup',e=>{if(gesture?.id!==e.pointerId)return;consume(e);const g=gesture;gesture=null;const x=localX(e);if(x===null)return;const dx=e.clientX-g.clientX,dy=e.clientY-g.clientY;if(g.select){locate(e);return;}if(Math.abs(dx)<8&&Math.abs(dy)<8){locate(e);return;}if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy))return;const shift=Math.sign(dx)*Math.max(1,Math.round(Math.abs(x-g.x)*shown.length/(chartWidth-89)));const next=Math.max(earliest,Math.min(bars.length,end+shift));if(next!==end){chartEnd=next;selectedDate=bars[next-1].date;render();}});
    canvas.addEventListener('pointercancel',()=>{gesture=null;});
@@ -6531,9 +6532,10 @@ const R168HomeIndex=(()=>{
    viewport.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(d>pinch*1.28||d<pinch*.78){const growing=d>pinch;pinch=null;currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(growing?.76:1.32))));render();}},{passive:true});
    viewport.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null},{passive:true});
   }
-  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(earliest,Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-visibleCount:visibleCount)));render()}));
+  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(earliest,Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-visibleCount:visibleCount)));selectedDate=null;render()}));
   result.querySelectorAll('[data-r171-zoom]').forEach(b=>b.addEventListener('click',()=>{currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(b.dataset.r171Zoom==='in'?.76:1.32))));render()}));
   result.querySelectorAll('[data-r171-toggle]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.r171Toggle;if(key==='fib')showFib=!showFib;else if(key==='range')showRange=!showRange;else showGaps=!showGaps;render()}));
+  result.querySelector('[data-r320-latest]')?.addEventListener('click',()=>{chartEnd=null;selectedDate=null;render();});
   result.querySelector('[data-r171-full]')?.addEventListener('click',()=>{toggleFull()});
   const head=panel.querySelector('.r168-head'),range=panel.querySelector('.r168-range');
   if(range&&range.parentElement!==panel)panel.insertBefore(range,result);
@@ -7567,7 +7569,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R319-20261210-index-view';
+ const BUILD_ID='R320-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
