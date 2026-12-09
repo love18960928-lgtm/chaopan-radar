@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R305-20261209-research-chart */
+/* CHAOPAN_RADAR_BUILD: R306-20261209-marker-layout */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4353,10 +4353,12 @@ function r305ResearchChart(raw,signals){
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
  if(bars.length<2)return '';
  const hi=Math.max(...bars.map(b=>b[2])),lo=Math.min(...bars.map(b=>b[3])),span=hi-lo||1;
- const x=i=>10+300*i/(bars.length-1),y=v=>24+76*(hi-v)/span;
+ const x=i=>10+300*i/(bars.length-1),y=v=>46+74*(hi-v)/span;
  const candles=bars.map((b,i)=>{const col=b[4]>=b[1]?'#ff7887':'#48dba7',xx=x(i);return `<line x1="${xx}" x2="${xx}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${col}"/><rect x="${xx-1.5}" y="${Math.min(y(b[1]),y(b[4]))}" width="3" height="${Math.max(1,Math.abs(y(b[1])-y(b[4])))}" fill="${col}"/>`;}).join('');
- const marks=bars.map((b,i)=>{const m=r305Marker(byDate.get(b[0]));return m?`<text x="${x(i)}" y="${Math.max(12,y(b[2])-5)}" fill="#ead063" font-size="9" text-anchor="middle"><title>${b[0]} ${m}</title>${m}</text>`:'';}).join('');
- return `<div class="r305-research-chart"><b>日K研究警訊（近60根）</b><svg role="img" aria-label="日K研究警訊" viewBox="0 0 320 110" style="width:100%">${candles}${marks}</svg><small>②下跌預警｜⑤止跌初步確認｜⑥回復觀察｜⑦反彈風險｜F1–F4腳候選；標記於確認日，非正式買賣訊號。</small></div>`;
+ const lanes=[-Infinity,-Infinity,-Infinity,-Infinity];
+ const marks=bars.map((b,i)=>{const m=r305Marker(byDate.get(b[0]));if(!m)return '';const xx=x(i);const lane=lanes.findIndex(last=>xx-last>=22);if(lane<0)return `<circle cx="${xx}" cy="${y(b[2])+2}" r="2" fill="#ead063"><title>${b[0]} ${m}</title></circle>`;lanes[lane]=xx;return `<text x="${xx}" y="${10+lane*10}" fill="#ead063" font-size="9" text-anchor="middle"><title>${b[0]} ${m}</title>${m}</text><line x1="${xx}" x2="${xx}" y1="${13+lane*10}" y2="${y(b[2])}" stroke="#ead063" opacity=".35"/>`;}).join('');
+ const axis=`<text x="10" y="133" font-size="8" fill="currentColor">${bars[0][0]}</text><text x="310" y="133" text-anchor="end" font-size="8" fill="currentColor">${bars.at(-1)[0]}</text><text x="318" y="51" text-anchor="end" font-size="8" fill="currentColor">${Math.round(hi)}</text><text x="318" y="122" text-anchor="end" font-size="8" fill="currentColor">${Math.round(lo)}</text>`;
+ return `<div class="r305-research-chart"><b>日K研究警訊（近60根）</b><svg role="img" aria-label="日K研究警訊" viewBox="0 0 320 138" style="width:100%">${candles}${marks}${axis}</svg><small>②下跌預警｜⑤止跌初步確認｜⑥回復觀察｜⑦反彈風險｜F1–F4腳候選；密集警訊以圓點表示，詳見最近警訊；標記於確認日，非正式買賣訊號。</small></div>`;
 }
 function r272IndexPanel(raw,date){
  const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
@@ -7502,7 +7504,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R305-20261209-research-chart';
+ const BUILD_ID='R306-20261209-marker-layout';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
