@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R304-20261209-contiguous-risk */
+/* CHAOPAN_RADAR_BUILD: R305-20261209-research-chart */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4341,9 +4341,26 @@ function r300AgreementMarkup(raw,date){
  const a=r300Agreement(r277IndexPeriods(raw,date,r214Sessions?.dates));
  return `<div class="r300-agreement" style="padding:6px;border:1px solid #496373;border-radius:6px;margin:6px 0"><b>五週期共振研究</b><div>${a.label}</div><small>偏多 ${a.up}｜偏空 ${a.down}｜持平 ${a.flat}｜不足 ${a.missing}／5</small><small style="display:block">僅完整週期投票，不作正式買賣判斷。</small></div>`;
 }
+// R305: confirmed-date research markers; no retrospective pivot labels.
+function r305Marker(s){
+ if(!s?.event)return '';
+ if(s.phase.includes('前腳失守'))return '⑦';
+ if(s.phase.includes('腳候選'))return s.foot>=1&&s.foot<=4?'F'+s.foot:'④';
+ return ({'下跌預警':'②','止跌初步確認':'⑤','回復觀察':'⑥','反彈轉弱／防再破底':'⑦'})[s.phase]||'';
+}
+function r305ResearchChart(raw,signals){
+ const byDate=new Map(signals.map(s=>[s.date,s]));
+ const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
+ if(bars.length<2)return '';
+ const hi=Math.max(...bars.map(b=>b[2])),lo=Math.min(...bars.map(b=>b[3])),span=hi-lo||1;
+ const x=i=>10+300*i/(bars.length-1),y=v=>24+76*(hi-v)/span;
+ const candles=bars.map((b,i)=>{const col=b[4]>=b[1]?'#ff7887':'#48dba7',xx=x(i);return `<line x1="${xx}" x2="${xx}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${col}"/><rect x="${xx-1.5}" y="${Math.min(y(b[1]),y(b[4]))}" width="3" height="${Math.max(1,Math.abs(y(b[1])-y(b[4])))}" fill="${col}"/>`;}).join('');
+ const marks=bars.map((b,i)=>{const m=r305Marker(byDate.get(b[0]));return m?`<text x="${x(i)}" y="${Math.max(12,y(b[2])-5)}" fill="#ead063" font-size="9" text-anchor="middle"><title>${b[0]} ${m}</title>${m}</text>`:'';}).join('');
+ return `<div class="r305-research-chart"><b>日K研究警訊（近60根）</b><svg role="img" aria-label="日K研究警訊" viewBox="0 0 320 110" style="width:100%">${candles}${marks}</svg><small>②下跌預警｜⑤止跌初步確認｜⑥回復觀察｜⑦反彈風險｜F1–F4腳候選；標記於確認日，非正式買賣訊號。</small></div>`;
+}
 function r272IndexPanel(raw,date){
  const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
- return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small>${r277PeriodMarkup(raw,date)}${r300AgreementMarkup(raw,date)}<div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
+ return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small>${r277PeriodMarkup(raw,date)}${r300AgreementMarkup(raw,date)}${r305ResearchChart(raw,all)}<div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
 }
 
 function r251MarketLights(c){
@@ -7485,7 +7502,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R304-20261209-contiguous-risk';
+ const BUILD_ID='R305-20261209-research-chart';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
