@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R317-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R318-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6512,12 +6512,12 @@ const R168HomeIndex=(()=>{
     cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
    const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-24)/(chartWidth-89)*shown.length))));};
-   // R317: tap selects; drag starting on crosshair selects; background drag pans.
+   // R318: tap selects; drag starting on crosshair selects; background drag pans.
    let gesture=null;canvas.style.touchAction='none';
    const localX=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=canvas.getScreenCTM();return m?pt.matrixTransform(m.inverse()).x:null;};
    canvas.addEventListener('pointerdown',e=>{if(!e.isPrimary)return;const x=localX(e);if(x===null)return;gesture={id:e.pointerId,x,select:Math.abs(x-Number(cross.getAttribute('x1')))<8};canvas.setPointerCapture?.(e.pointerId);if(gesture.select)locate(e);});
    canvas.addEventListener('pointermove',e=>{if(gesture?.id===e.pointerId&&gesture.select)locate(e);});
-   canvas.addEventListener('pointerup',e=>{if(gesture?.id!==e.pointerId)return;const g=gesture;gesture=null;const x=localX(e);if(x===null)return;const dx=x-g.x;if(g.select||Math.abs(dx)<8){locate(e);return;}const shift=Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)*shown.length/(chartWidth-89)));const next=Math.max(earliest,Math.min(bars.length,end-shift));if(next!==end){chartEnd=next;render();}});
+   canvas.addEventListener('pointerup',e=>{if(gesture?.id!==e.pointerId)return;const g=gesture;gesture=null;const x=localX(e);if(x===null)return;const dx=x-g.x;if(g.select||Math.abs(dx)<8){locate(e);return;}const shift=Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)*shown.length/(chartWidth-89)));const next=Math.max(earliest,Math.min(bars.length,end+shift));if(next!==end){chartEnd=next;selectedDate=bars[next-1].date;render();}});
    canvas.addEventListener('pointercancel',()=>{gesture=null;});
    canvas.addEventListener('lostpointercapture',()=>{gesture=null;});
    select(Math.max(0,shown.findIndex(b=>b.date===selectedDate)>=0?shown.findIndex(b=>b.date===selectedDate):shown.length-1));
@@ -7564,7 +7564,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R317-20261210-index-view';
+ const BUILD_ID='R318-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
