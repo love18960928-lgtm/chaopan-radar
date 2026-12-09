@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R278-20261209-charts */
+/* CHAOPAN_RADAR_BUILD: R279-20261209-history */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6095,7 +6095,7 @@ const R166IndexDaily=(()=>{
  const n=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
  function normalize(raw){
   if(raw?.schema!=='chaopan-taiex-daily-v1'||!['TWSE/TAIEX/MI_5MINS_HIST','TWSE/indicesReport/MI_5MINS_HIST'].includes(raw?.source)||!Array.isArray(raw.bars))return null;
-  if(raw.bars.length<20||raw.bars.length>5000)return null;
+  if(raw.bars.length<20||raw.bars.length>20000)return null;
   const bars=[];let lastDate='';
   for(const b of raw.bars){
    if(!Array.isArray(b)||b.length<5||!validDate(b[0])||b[0]<=lastDate)return null;
@@ -7447,7 +7447,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R278-20261209-charts';
+ const BUILD_ID='R279-20261209-history';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
