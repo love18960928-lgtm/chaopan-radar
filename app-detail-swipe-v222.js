@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R309-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R310-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4359,7 +4359,7 @@ function r307Markers(raw,date,verified=false){
  if(tech)for(let i=35;i<tech.length;i++){const a=tech[i-1],b=tech[i];for(const [label,x,y] of [['K',a.k-a.d,b.k-b.d],['M',a.dif-a.dea,b.dif-b.dea]]){const t=r200CrossState(x,y);if(t==='黃金交叉'||t==='死亡交叉')add(recent[i][0],label+(t==='黃金交叉'?'黃':'死'),t==='黃金交叉'?'#c74252':'#16876d');}}
  return out;
 }
-function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'止跌','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=items.length>1?'+'+items.length:name(first);return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${9*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
+function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'止跌','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=name(first)+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
 function r305ResearchChart(raw,signals){
  const byDate=new Map(signals.map(s=>[s.date,s]));
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
@@ -6449,9 +6449,10 @@ const R168HomeIndex=(()=>{
   let periodRows=null;
   if(periodMode!=='day'){const matrix=bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);const agg=r264Aggregate(matrix,periodMode,matrix.at(-1)[0],r214Sessions?.dates);if(!agg.ok){result.textContent=agg.reason;return;}periodRows=agg.rows;bars=periodRows.map(g=>({date:g.last,open:g.o,high:g.h,low:g.l,close:g.c,volume:g.v}));}
   if(header)header.textContent=indexTitle+'｜'+periodLabels[periodMode]+' 圖';
-  const end=chartEnd===null?bars.length:Math.max(Math.min(20,bars.length),Math.min(bars.length,chartEnd));
+  const visibleCount=Math.min(20,currentDays,bars.length), earliest=Math.max(visibleCount,bars.length-currentDays+visibleCount);
+  const end=chartEnd===null?bars.length:Math.max(earliest,Math.min(bars.length,chartEnd));
   chartEnd=end;
-  const history=bars.slice(0,end),shown=history.slice(-currentDays);
+  const history=bars.slice(0,end),shown=history.slice(-visibleCount);
   const asOf=history.at(-1),realLast=bars.at(-1);
   const previous=bars.at(-2),diff=previous?(realLast.close/previous.close-1)*100:0;
   const maAt=(position,n)=>position+1<n?null:bars.slice(position+1-n,position+1).reduce((v,b)=>v+b.close,0)/n;
@@ -6460,14 +6461,14 @@ const R168HomeIndex=(()=>{
   // Use exactly the stock's makeChart SVG renderer, not the old small index-only drawing.
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
-  const svg=makeChart(historyMatrix,null,currentDays,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,periodMode,periodRows:periodRows?.slice(0,end)});
+  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,periodMode,periodRows:periodRows?.slice(0,end)});
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
   result.innerHTML=`<div class="r168-result r171-chart" data-r171-version="R174">
    <div class="r168-date">${realLast.date} 盤後｜${dateMatch?'大盤與個股盤後日期一致':'大盤與個股盤後日期不同，只看各自歷史'}</div>
    <div style="font-size:23px;font-weight:800;margin:4px 0">${fmt(realLast.close)} <span style="font-size:16px;color:${tone}">${diff>0?'+':''}${diff.toFixed(2)}%</span></div>
    <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="加權K線操控">
-     <button type="button" data-r171-pan="back" ${end<=20?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
+     <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
      <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
      <button type="button" data-r171-toggle="fib" aria-pressed="${showFib}">費波</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps}">缺口</button>
@@ -6485,7 +6486,7 @@ const R168HomeIndex=(()=>{
   document.querySelectorAll('[data-r168-days]').forEach(b=>{b.textContent=b.dataset.r168Days+(periodMode==='day'?'日':'根');b.setAttribute('aria-pressed',String(Number(b.dataset.r168Days)===currentDays));});
   const viewport=result.querySelector('[data-r171-viewport]'),canvas=viewport?.querySelector('svg'),inspector=result.querySelector('[data-r171-inspector]');
   if(canvas&&inspector){
-   if(zoomed)canvas.setAttribute("preserveAspectRatio","none");
+   
    const cross=document.createElementNS('http://www.w3.org/2000/svg','line');
    cross.setAttribute('stroke','#f2cf75');cross.setAttribute('stroke-width','1.5');cross.setAttribute('stroke-dasharray','4 4');cross.setAttribute('pointer-events','none');canvas.append(cross);
    const select=i=>{
@@ -6495,11 +6496,11 @@ const R168HomeIndex=(()=>{
     const values=[['開',b.open],['高',b.high],['低',b.low],['收',b.close],['量',b.volume]];
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
-    const x=126+489*(i+.5)/shown.length;
+    const x=24+591*(i+.5)/shown.length;
     cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2','336');
    };
-   const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());if(local.x<118||local.x>623)return;select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-126)/489*shown.length))));};
-   let drag=false;canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary)return;drag=true;locate(e)});
+   const locate=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const ctm=canvas.getScreenCTM();if(!ctm)return;const local=pt.matrixTransform(ctm.inverse());if(local.x<24||local.x>623)return;select(Math.max(0,Math.min(shown.length-1,Math.floor((local.x-24)/591*shown.length))));};
+   let drag=false,startX=0;canvas.style.touchAction='pan-y';canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary)return;drag=true;startX=e.clientX;canvas.setPointerCapture?.(e.pointerId);locate(e)});canvas.addEventListener('pointerup',e=>{if(!drag)return;const dx=e.clientX-startX;if(Math.abs(dx)>25){chartEnd=Math.max(earliest,Math.min(bars.length,end-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/canvas.getBoundingClientRect().width*visibleCount))));render();}});
    canvas.addEventListener('pointermove',e=>{if(drag)locate(e)});['pointerup','pointercancel','pointerleave'].forEach(name=>canvas.addEventListener(name,()=>{drag=false}));canvas.addEventListener('click',locate);
    select(shown.length-1);
    if(zoomed)viewport.scrollLeft=viewport.scrollWidth;
@@ -6508,7 +6509,7 @@ const R168HomeIndex=(()=>{
    viewport.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(d>pinch*1.28||d<pinch*.78){const growing=d>pinch;pinch=null;currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(growing?.76:1.32))));render();}},{passive:true});
    viewport.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null},{passive:true});
   }
-  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(Math.min(20,bars.length),Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-20:20)));render()}));
+  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(earliest,Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-20:20)));render()}));
   result.querySelectorAll('[data-r171-zoom]').forEach(b=>b.addEventListener('click',()=>{currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(b.dataset.r171Zoom==='in'?.76:1.32))));render()}));
   result.querySelectorAll('[data-r171-toggle]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.r171Toggle;if(key==='fib')showFib=!showFib;else if(key==='range')showRange=!showRange;else showGaps=!showGaps;render()}));
   result.querySelector('[data-r171-full]')?.addEventListener('click',()=>{toggleFull()});
@@ -6815,7 +6816,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   if(asOf&&previous!==String(asOf))return '<div class="empty-state">個股收盤日與最後一根K線不同，走勢圖待核對</div>';
   const length=Number(days);if(!Number.isInteger(length)||length<1)return '<div class="empty-state">K線顯示期間無效</div>';
   let data=all.slice(-length);
-  const W=680,H=366,P=126,plotW=W-P-65,top=20,kHeight=253,volTop=294,volHeight=42;
+  const W=680,H=366,P=opts.compactFib?24:126,plotW=W-P-65,top=20,kHeight=253,volTop=294,volHeight=42;
   const included=(supports||[]).map(s=>numeric(s.lower)).filter(v=>v!==null&&v>0);
   if(mainDefense?.lower>0)included.push(Number(mainDefense.lower));
   // Candle scale belongs to the selected time window. An old 645-dollar
@@ -6850,7 +6851,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
     for(const v of fibLabels){
       const y=Math.min(top+kHeight-3,Math.max(top+11,py(v.val),lastY+13));lastY=y;
       const major=[.382,.5,.618].some(r=>Math.abs(r-v.r)<.00001);
-      svg+=`<text x="${P-8}" text-anchor="end" y="${y.toFixed(1)}" fill="${major?'#e5edf5':'#a4b8c9'}" font-size="${major?13:11}" font-weight="${major?600:400}">${v.r.toFixed(3)} ${price(v.val)}</text>`;
+      svg+=`<text x="${opts.compactFib?P+2:P-8}" text-anchor="${opts.compactFib?'start':'end'}" y="${y.toFixed(1)}" fill="${major?'#e5edf5':'#a4b8c9'}" font-size="${opts.compactFib?8:major?13:11}" font-weight="${major?600:400}">${v.r.toFixed(3)}${opts.compactFib?'':' '+price(v.val)}<title>${price(v.val)}</title></text>`;
     }
     svg+='</g>';
   }
@@ -6930,7 +6931,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   const defenseMarkers=new Map(historicalDefense.filter(e=>e.index>=visibleStartIndex).map(e=>[e.index-visibleStartIndex,e]));
   data.forEach((b,i)=>{const x=P+step*(i+.5),[date,o,h,l,c,v]=[b[0],Number(b[1]),Number(b[2]),Number(b[3]),Number(b[4]),Number(b[5])];const color=c>=o?'#ff777f':'#3bd1b4';let yo=py(o),yc=py(c),yh=py(h),yl=py(l);svg+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yh.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${color}" stroke-width="1.1"/><rect x="${(x-barW/2).toFixed(1)}" y="${Math.min(yo,yc).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.6,Math.abs(yo-yc)).toFixed(1)}" fill="${color}" rx=".5"/>${noVolume?'':`<rect x="${(x-barW/2).toFixed(1)}" y="${(volTop+volHeight*(1-v/maxV)).toFixed(1)}" width="${barW.toFixed(1)}" height="${(volHeight*v/maxV).toFixed(1)}" fill="${color}" opacity=".7"/>`}`;const warning=defenseMarkers.get(i);if(warning){const colors={zero:'#94a3b8',first:'#f59e0b',second:'#ef4444'},numbers={zero:'0',first:'1',second:'2'};const markY=Math.max(top+10,py(h)-13);svg+=`<circle cx="${x.toFixed(1)}" cy="${markY.toFixed(1)}" r="8" fill="${colors[warning.stage]}" stroke="#0d1a29" stroke-width="1"/><text x="${x.toFixed(1)}" y="${(markY+3.6).toFixed(1)}" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">${numbers[warning.stage]}</text>`;}if(i===0||i===Math.floor(data.length/2)||i===data.length-1){svg+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="${i===0?'start':i===data.length-1?'end':'middle'}" font-size="12" fill="#91aabd">${esc(date.slice(5))}</text>`}});
   const chartReview=opts?.priceAdjustment?'價格調整待核對，費波那契／缺口暫不認證':!fibReady?'費波那契資料待核對（缺口另按各自交易日審查）':'';
-  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);svg+=r307MarkerSvg(items,x,y,b[0],Math.min(1,Math.max(.45,step/25)));}});}
+  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);svg+=r307MarkerSvg(items,x,y,b[0],opts.compactFib?1.25:Math.min(1,Math.max(.45,step/25)));}});}
   return svg+'</svg>'+(chartReview?`<div role="status" class="range-status">${esc(chartReview)}</div>`:'');
 }
 // V2.2 swipe fix: listen on the whole detail sheet, not only its tiny top navigator.
@@ -7528,7 +7529,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R309-20261210-index-view';
+ const BUILD_ID='R310-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
