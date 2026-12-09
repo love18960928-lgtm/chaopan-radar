@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R279-20261209-history */
+/* CHAOPAN_RADAR_BUILD: R281-20261209-gap-safe */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6101,10 +6101,10 @@ const R166IndexDaily=(()=>{
    if(!Array.isArray(b)||b.length<5||!validDate(b[0])||b[0]<=lastDate)return null;
    const [o,h,l,c]=b.slice(1,5).map(n),vol=b.length>5?n(b[5]):null;
    if([o,h,l,c].some(x=>x===null||x<=0)||h<Math.max(o,c)||l>Math.min(o,c)||l>h||vol!==null&&vol<0)return null;
-   if(bars.length&&Math.abs(c/bars.at(-1)[4]-1)>.35)return null;
+   if(bars.length){const prev=bars.at(-1),gap=(Date.parse(b[0])-Date.parse(prev[0]))/86400000;if(gap>20){bars.length=0;}else if(Math.abs(c/prev[4]-1)>.35)return null;}
    bars.push([b[0],o,h,l,c,vol]);lastDate=b[0];
   }
-  if(raw.asOf!==lastDate)return null;
+  if(raw.asOf!==lastDate||bars.length<20)return null;
   return {asOf:lastDate,bars,generatedAt:String(raw.generatedAt||''),volumeSource:String(raw.volumeSource||'')};
  }
  function get(asOf){
@@ -7447,7 +7447,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R279-20261209-history';
+ const BUILD_ID='R281-20261209-gap-safe';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
