@@ -669,7 +669,7 @@ def save(out, path=DEST):
     if current:history[target]=current
     history={k:history[k] for k in sorted(history)[-30:]}
     out['marginHistory']=history
-    trading_days=verified_trading_days(target)
+    trading_days=verified_trading_days(target) if current and len(history)>=6 else []
     for code,record in out.get('margin',{}).items():
         if not isinstance(record,dict):continue
         for days in (5,20):
