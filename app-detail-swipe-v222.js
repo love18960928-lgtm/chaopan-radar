@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R311-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R312-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6450,7 +6450,11 @@ const R168HomeIndex=(()=>{
   let periodRows=null;
   if(periodMode!=='day'){const matrix=bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);const agg=r264Aggregate(matrix,periodMode,matrix.at(-1)[0],r214Sessions?.dates);if(!agg.ok){result.textContent=agg.reason;return;}periodRows=agg.rows;bars=periodRows.map(g=>({date:g.last,open:g.o,high:g.h,low:g.l,close:g.c,volume:g.v}));}
   if(header)header.textContent=indexTitle+'｜'+periodLabels[periodMode]+' 圖';
-  const visibleCount=Math.min(20,currentDays,bars.length), earliest=Math.max(visibleCount,bars.length-currentDays+visibleCount);
+  const panel=document.querySelector('#r168-index-panel');
+  const wide=zoomed&&innerWidth>innerHeight;
+  const chartWidth=Math.max(260,panel.clientWidth-(wide?20:32));
+  const chartHeight=wide?Math.max(150,panel.clientHeight-115):366;
+  const visibleCount=Math.min(Math.max(1,Math.floor((chartWidth-89)/32)),currentDays,bars.length), earliest=Math.max(visibleCount,bars.length-currentDays+visibleCount);
   const end=chartEnd===null?bars.length:Math.max(earliest,Math.min(bars.length,chartEnd));
   chartEnd=end;
   const history=bars.slice(0,end),shown=history.slice(-visibleCount);
@@ -6462,7 +6466,7 @@ const R168HomeIndex=(()=>{
   // Use exactly the stock's makeChart SVG renderer, not the old small index-only drawing.
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
-  const panel=document.querySelector("#r168-index-panel"); const wide=zoomed&&innerWidth>innerHeight; const chartWidth=wide?Math.max(320,panel.clientWidth-20):680; const chartHeight=wide?Math.max(150,panel.clientHeight-115):366;
+
   const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
@@ -6505,13 +6509,14 @@ const R168HomeIndex=(()=>{
    let drag=false,startX=0;canvas.style.touchAction='pan-y';canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.isPrimary)return;drag=true;startX=e.clientX;canvas.setPointerCapture?.(e.pointerId);locate(e)});canvas.addEventListener('pointerup',e=>{if(!drag)return;const dx=e.clientX-startX;if(Math.abs(dx)>25){chartEnd=Math.max(earliest,Math.min(bars.length,end-Math.sign(dx)*Math.max(1,Math.round(Math.abs(dx)/canvas.getBoundingClientRect().width*visibleCount))));render();}});
    canvas.addEventListener('pointermove',e=>{if(drag)locate(e)});['pointerup','pointercancel','pointerleave'].forEach(name=>canvas.addEventListener(name,()=>{drag=false}));canvas.addEventListener('click',locate);
    select(Math.max(0,shown.findIndex(b=>b.date===selectedDate)>=0?shown.findIndex(b=>b.date===selectedDate):shown.length-1));
-   if(zoomed)viewport.scrollLeft=viewport.scrollWidth;
+   if(zoomed)viewport.scrollLeft=0;
+   if(wide){const w=viewport.clientWidth,h=viewport.clientHeight;if(w>0&&h>0){canvas.style.width='100%';canvas.style.height='100%';canvas.setAttribute('preserveAspectRatio','xMidYMid meet');}}
    let pinch=null;
    viewport.addEventListener('touchstart',e=>{if(e.touches.length===2)pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY)},{passive:true});
    viewport.addEventListener('touchmove',e=>{if(e.touches.length!==2||!pinch)return;const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(d>pinch*1.28||d<pinch*.78){const growing=d>pinch;pinch=null;currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(growing?.76:1.32))));render();}},{passive:true});
    viewport.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null},{passive:true});
   }
-  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(earliest,Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-20:20)));render()}));
+  result.querySelectorAll('[data-r171-pan]').forEach(b=>b.addEventListener('click',()=>{chartEnd=Math.max(earliest,Math.min(bars.length,end+(b.dataset.r171Pan==='back'?-visibleCount:visibleCount)));render()}));
   result.querySelectorAll('[data-r171-zoom]').forEach(b=>b.addEventListener('click',()=>{currentDays=Math.max(12,Math.min(120,Math.round(currentDays*(b.dataset.r171Zoom==='in'?.76:1.32))));render()}));
   result.querySelectorAll('[data-r171-toggle]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.r171Toggle;if(key==='fib')showFib=!showFib;else if(key==='range')showRange=!showRange;else showGaps=!showGaps;render()}));
   result.querySelector('[data-r171-full]')?.addEventListener('click',()=>{toggleFull()});
@@ -6800,6 +6805,14 @@ function r225FibAnchors(all,sessions,indexMode=false,priceAdjustment=false){
  const ready=!priceAdjustment&&!discontinuity&&fibData.length>=20&&r220ChartWindowOK(fibData,sessions,indexMode)&&extremaHigh.value>extremaLow.value&&extremaHigh.index!==extremaLow.index;
  return {ready,extremaHigh,extremaLow};
 }
+function r312PeriodFib(all,rows){
+ const segment=[];let end=all.length-1;
+ while(end>=0&&rows?.[end]?.status!=='已核對')end--;
+ for(let i=end;i>=0&&segment.length<120&&rows?.[i]?.status==='已核對';i--)segment.unshift(all[i]);
+ const extremaHigh=segment.reduce((a,b,i)=>+b[2]>a.value?{value:+b[2],index:i}:a,{value:-Infinity,index:-1});
+ const extremaLow=segment.reduce((a,b,i)=>+b[3]<a.value?{value:+b[3],index:i}:a,{value:Infinity,index:-1});
+ return {ready:segment.length>=5&&extremaHigh.value>extremaLow.value&&extremaHigh.index!==extremaLow.index,extremaHigh,extremaLow};
+}
 function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf=null,opts={}){
   const indexMode=opts?.indexMode===true,noVolume=opts?.noVolume===true;
   // The chart must not silently discard a corrupt candle or plot future dates.
@@ -6826,13 +6839,15 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   // levels in the textual '關卡圖解', instead of expanding the Y-axis to them.
   const hi=Math.max(...data.map(b=>Number(b[2])))*1.025;
   const lo=Math.min(...data.map(b=>Number(b[3])))*.975;
-  const py=n=>top+(hi-n)/(hi-lo)*kHeight,step=plotW/data.length,barW=Math.max(1.5,Math.min(8,step*.62));const maxV=Math.max(...data.map(b=>Number(b[5])),1);
+  const py=n=>top+(hi-n)/(hi-lo)*kHeight,step=plotW/data.length,barW=Math.max(1.5,Math.min(opts.compactFib?12:8,step*.62));const maxV=Math.max(...data.map(b=>Number(b[5])),1);
   let svg=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="近${data.length}日收盤K線、成交量及大量K壓力線">`;
   for(let i=0;i<=4;i++){const y=top+kHeight*i/4,v=hi-(hi-lo)*i/4;svg+=`<line x1="${P}" x2="${P+plotW}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#284057" stroke-width="1" opacity=".65"/><text x="${P+plotW+5}" y="${y+4}" fill="#8198aa" font-size="13">${v.toFixed(1)}</text>`}
   // Fibonacci levels are display-only, derived from the selected historical
   // candles available as of the snapshot date. They are NOT verified supports.
   // Anchor from the earlier extreme to the later one; never use future bars.
-  const {ready:fibReady,extremaHigh,extremaLow}=r225FibAnchors(all,r214Sessions?.dates,indexMode&&!opts?.etfMode,!!opts?.priceAdjustment);
+  const periodFib=opts.periodMode&&opts.periodMode!=='day';
+  const fibInput=periodFib?all.filter((b,i)=>opts.periodRows?.[i]?.status==='已核對'):all;
+  const {ready:fibReady,extremaHigh,extremaLow}=periodFib? r312PeriodFib(all,opts.periodRows):r225FibAnchors(fibInput,r214Sessions?.dates,indexMode&&!opts?.etfMode,!!opts?.priceAdjustment);
   if(fibReady){
     const up=extremaLow.index<extremaHigh.index;
     const diff=extremaHigh.value-extremaLow.value;
@@ -7531,7 +7546,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R311-20261210-index-view';
+ const BUILD_ID='R312-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
