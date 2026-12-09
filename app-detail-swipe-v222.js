@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R276-20261209-divergence */
+/* CHAOPAN_RADAR_BUILD: R277-20261209-periods */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4306,9 +4306,25 @@ function r272IndexSignals(raw,date){
  return r272Drawdown(a);
 }
 function r272SignalText(s){return s?`${s.phase}${s.low!==null?'｜腳底 '+r164Fmt(s.low):''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}`:'跌勢警訊待核對';}
+// R277: completed, calendar-verified period context; research only.
+function r277IndexPeriods(raw,date,sessions){
+ const a=raw.filter(b=>b[0]<=date);
+ return ['year','quarter','month','week','day'].map(period=>{
+  const x=r264Aggregate(a,period,date,sessions), rows=x.rows||[];
+  const done=rows.filter(g=>g.status==='已核對');
+  const tail=done.slice(-5), last=tail.at(-1);
+  const valid=x.ok&&!x.missingSessions?.length&&tail.length===5&&rows.slice(period==='day'?-5:-6,period==='day'?undefined:-1).every(g=>g.status==='已核對');
+  const ma=valid?tail.reduce((sum,g)=>sum+g.c,0)/5:null;
+  return {period,count:done.length,date:last?.last||null,trend:!valid?'資料不足':last.c>ma?'偏多':last.c<ma?'偏空':'持平'};
+ });
+}
+function r277PeriodMarkup(raw,date){
+ const names={year:'年K',quarter:'季K',month:'月K',week:'週K',day:'日K'};
+ return '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:6px 0">'+r277IndexPeriods(raw,date,r214Sessions?.dates).map(x=>`<div style="text-align:center;border:1px solid #496373;padding:3px"><b>${names[x.period]}</b><div>${x.trend}</div><small>${x.count}根</small></div>`).join('')+'</div><small>完整K線／5期均線方向，未完成週期不計；僅研究背景。</small>';
+}
 function r272IndexPanel(raw,date){
  const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
- return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small><div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
+ return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small>${r277PeriodMarkup(raw,date)}<div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
 }
 
 function r251MarketLights(c){
@@ -7430,7 +7446,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R276-20261209-divergence';
+ const BUILD_ID='R277-20261209-periods';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
