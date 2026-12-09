@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R308-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R309-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4359,7 +4359,7 @@ function r307Markers(raw,date,verified=false){
  if(tech)for(let i=35;i<tech.length;i++){const a=tech[i-1],b=tech[i];for(const [label,x,y] of [['K',a.k-a.d,b.k-b.d],['M',a.dif-a.dea,b.dif-b.dea]]){const t=r200CrossState(x,y);if(t==='黃金交叉'||t==='死亡交叉')add(recent[i][0],label+(t==='黃金交叉'?'黃':'死'),t==='黃金交叉'?'#c74252':'#16876d');}}
  return out;
 }
-function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],label=items.length>1?'+'+items.length:first.t;return `<g><title>${esc(date+' '+items.map(v=>v.t).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${12*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${9*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
+function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'止跌','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=items.length>1?'+'+items.length:name(first);return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${9*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
 function r305ResearchChart(raw,signals){
  const byDate=new Map(signals.map(s=>[s.date,s]));
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
@@ -6402,7 +6402,26 @@ const R168HomeIndex=(()=>{
   @media(max-width:410px){.r171-toolbar button{padding:6px 8px;font-size:12px}.r171-inspector{font-size:12px}#r168-index-panel{padding:10px}}
 
   @media(max-width:360px){#r168-index-panel{padding:10px}.r168-ohlc{gap:3px;font-size:11px}.r168-ohlc b{font-size:12px}.r168-head strong{font-size:18px}}
-  `;style.textContent+=R174_CSS+`#r168-index-modal.r172-expanded{padding:0}#r168-index-modal.r172-expanded #r168-index-panel{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;padding:8px}#r168-index-modal.r172-expanded .r171-viewport{max-height:none;justify-content:center}#r168-index-modal.r172-expanded .r171-viewport svg{width:100%;min-width:0;max-width:none} @media(orientation:landscape){#r168-index-modal.r172-expanded .r171-viewport svg{width:auto;height:72dvh;max-width:100%}}`;document.head.appendChild(style);
+  `;style.textContent+=R174_CSS+`#r168-index-modal.r172-expanded{padding:0}#r168-index-modal.r172-expanded #r168-index-panel{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;padding:8px}#r168-index-modal.r172-expanded .r171-viewport{max-height:none;justify-content:center}#r168-index-modal.r172-expanded .r171-viewport svg{width:100%;min-width:0;max-width:none} @media(orientation:landscape){#r168-index-modal.r172-expanded .r171-viewport svg{width:auto;height:72dvh;max-width:100%}}`+`
+@media (orientation:landscape){
+#r168-index-modal.r172-expanded #r168-index-panel{display:flex;flex-direction:column;gap:3px;padding:4px 8px;overflow:hidden}
+#r168-index-modal.r172-expanded .r168-head{gap:5px;justify-content:flex-start;flex:none;min-height:24px}
+#r168-index-modal.r172-expanded .r168-head strong{font-size:14px;margin-right:auto}
+#r168-index-modal.r172-expanded .r168-close{font-size:15px;padding:1px 9px;border-radius:5px}
+#r168-index-modal.r172-expanded .r168-range{margin:0;gap:4px;flex:none}
+#r168-index-modal.r172-expanded .r168-range button{flex:0 1 75px;padding:2px 8px;font-size:11px}
+#r168-index-modal.r172-expanded #r168-index-content,#r168-index-modal.r172-expanded .r168-result,#r168-index-modal.r172-expanded .r278-index-period-host,#r168-index-modal.r172-expanded .r278-index-daily{display:flex;flex-direction:column;flex:1;min-height:0;gap:2px;padding:0;margin:0;border:0;overflow:hidden}
+#r168-index-modal.r172-expanded .r168-result{position:relative}
+#r168-index-modal.r172-expanded .r168-date,#r168-index-modal.r172-expanded .r168-result>div:nth-child(2),#r168-index-modal.r172-expanded .r168-ma,#r168-index-modal.r172-expanded .r171-tip,#r168-index-modal.r172-expanded .r171-chart-legend,#r168-index-modal.r172-expanded .r168-foot{display:none}
+#r168-index-modal.r172-expanded .r171-toolbar{margin:0;gap:3px;flex:none;flex-wrap:nowrap}
+#r168-index-modal.r172-expanded .r171-toolbar button{font-size:11px;padding:2px 7px;white-space:nowrap;border-radius:5px}
+#r168-index-modal.r172-expanded .r171-inspector{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;min-height:0;padding:2px 5px;font-size:10px;line-height:1.2;border-radius:4px;flex:none}
+#r168-index-modal.r172-expanded .r171-inspector small{display:inline;font-size:10px}
+#r168-index-modal.r172-expanded .r171-viewport{flex:1;min-height:0;max-height:none;width:100%;overflow:hidden;border-radius:4px}
+#r168-index-modal.r172-expanded .r171-viewport svg{width:100%;height:100%;max-width:none;min-width:0;max-height:none}
+#r168-index-modal.r172-expanded .r168-range{position:absolute;top:5px;left:35%;right:17%;justify-content:center;z-index:1}
+}
+`;document.head.appendChild(style);
  }
  function bind(){
   ensureCss();
@@ -6466,6 +6485,7 @@ const R168HomeIndex=(()=>{
   document.querySelectorAll('[data-r168-days]').forEach(b=>{b.textContent=b.dataset.r168Days+(periodMode==='day'?'日':'根');b.setAttribute('aria-pressed',String(Number(b.dataset.r168Days)===currentDays));});
   const viewport=result.querySelector('[data-r171-viewport]'),canvas=viewport?.querySelector('svg'),inspector=result.querySelector('[data-r171-inspector]');
   if(canvas&&inspector){
+   if(zoomed)canvas.setAttribute("preserveAspectRatio","none");
    const cross=document.createElementNS('http://www.w3.org/2000/svg','line');
    cross.setAttribute('stroke','#f2cf75');cross.setAttribute('stroke-width','1.5');cross.setAttribute('stroke-dasharray','4 4');cross.setAttribute('pointer-events','none');canvas.append(cross);
    const select=i=>{
@@ -6474,7 +6494,7 @@ const R168HomeIndex=(()=>{
     const change=prev?.close>0?(b.close/prev.close-1)*100:null;
     const values=[['開',b.open],['高',b.high],['低',b.low],['收',b.close],['量',b.volume]];
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
-    const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>n+maArrow(n)).join(' ／ ')}</small>`);
+    const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
     const x=126+489*(i+.5)/shown.length;
     cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2','336');
    };
@@ -7508,7 +7528,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R308-20261210-index-view';
+ const BUILD_ID='R309-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
