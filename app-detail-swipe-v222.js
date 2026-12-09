@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R321-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R322-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3175,7 +3175,7 @@ function r201Benchmark(c,needOHLC=true){
  if(!c?.date||state.mode==='demo'||!['上市','上櫃'].includes(c.market))return null;
  const key=c.market==='上櫃'?'otc':'taiex';
  const feed=state.marketIntel?.marketTrend;
- const independent=key==='taiex'&&typeof R166IndexDaily!=='undefined'?R166IndexDaily.get(c.date):null;
+ const independent=key==='taiex'?R166IndexDaily.get(c.date):R322OtcDaily.get(c.date);
  const verified=feed?.asOf===c.date&&feed.authority==='verified-official-eod'&&feed.sources?.[key]?.status==='ok';
  const source=independent||(verified?feed.indexHistory?.[key]:null);
  const rows=source?R162Compare.readSeries(source):null;
@@ -6226,6 +6226,30 @@ const R166IndexDaily=(()=>{
 })();
 globalThis.ChaopanIndexDailyR166=R166IndexDaily;
 
+const R322OtcDaily=(()=>{
+ let snapshot=null,promise=null,lastAttempt=0;
+ const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+ const n=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
+ function normalize(raw){
+  if(raw?.schema!=='chaopan-otc-daily-v1'||raw?.source!=='TPEx/tpex_index'||!Array.isArray(raw.bars))return null;
+  if(raw.bars.length<20||raw.bars.length>20000)return null;
+  const bars=[];let lastDate='';
+  for(const b of raw.bars){
+   if(!Array.isArray(b)||b.length<5||!validDate(b[0])||b[0]<=lastDate)return null;
+   const [o,h,l,c]=b.slice(1,5).map(n),vol=b.length>5?n(b[5]):null;
+   if([o,h,l,c].some(x=>x===null||x<=0)||h<Math.max(o,c)||l>Math.min(o,c)||l>h||vol!==null&&vol<0)return null;
+   if(bars.length){const prev=bars.at(-1),gap=(Date.parse(b[0])-Date.parse(prev[0]))/86400000;if(gap>20){bars.length=0;}else if(Math.abs(c/prev[4]-1)>.35)return null;}
+   bars.push([b[0],o,h,l,c,vol]);lastDate=b[0];
+  }
+  if(raw.asOf!==lastDate||bars.length<20)return null;
+  return {asOf:lastDate,bars,generatedAt:String(raw.generatedAt||''),volumeSource:String(raw.volumeSource||'')};
+ }
+ function install(raw){const x=normalize(raw);if(!x||snapshot&&x.asOf<snapshot.asOf)return false;snapshot=x;return true;}
+ function get(date){const i=snapshot?.bars.findIndex(b=>b[0]===date)??-1;return i>=19?snapshot.bars.slice(0,i+1):null;}
+ function getLatest(){return snapshot?.bars||null;}
+ function ensure(force=false){if(promise)return promise;if(!force&&Date.now()-lastAttempt<60000)return Promise.resolve();if(typeof window==='undefined'||window.__RADAR_PREVIEW__)return Promise.resolve();lastAttempt=Date.now();promise=(async()=>{for(const url of ['./data/otc-daily.json','https://raw.githubusercontent.com/love18960928-lgtm/chaopan-radar/main/data/otc-daily.json']){try{const r=await fetch(url+'?rev='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(r.ok&&install(await r.json())){if(state.detail?.market==='上櫃'&&typeof renderDetail==='function')renderDetail();break;}}catch(e){}}})().finally(()=>{promise=null;});return promise;}
+ return {normalize,install,get,getLatest,ensure};
+})();
 /* R162: synchronized market/stock comparison. Official same-day EOD only.
    This module never fabricates an index candle or treats one-day index changes
    as a full historical series. All chart numbers are date-aligned. */
@@ -6267,7 +6291,7 @@ const R162Compare = (()=>{
    const verified=Boolean(feed&&feed.asOf===stock.date&&feed.authority==='verified-official-eod'&&feed.sources?.[key]?.status==='ok');
    // The separate official daily file may fill a missing marketTrend, but must
    // NOT be injected into it: the latter also gates automatic new-entry picks.
-   const independent=key==='taiex'&&typeof R166IndexDaily!=='undefined'?R166IndexDaily.get(stock.date):null;
+   const independent=key==='taiex'?R166IndexDaily.get(stock.date):R322OtcDaily.get(stock.date);
    const source=independent||(verified&&feed.indexHistory?.[key]?feed.indexHistory[key]:null);
    if(!source)return fail(key==='taiex'?'同日加權日K尚未入庫，請檢查證交所資料更新流程':'櫃買指數歷史尚未完成核對');
    const stocks=readSeries(stock.bars),indices=readSeries(source);
@@ -6442,12 +6466,12 @@ const R168HomeIndex=(()=>{
  }
  function render(){
   const result=document.querySelector('#r168-index-content');if(!result)return;
-  const otc=indexContext?.market==='上櫃', raw=otc?r201Benchmark(indexContext,true):R166IndexDaily.getLatest(),status=otc?{ok:!!raw,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
+  const otc=indexContext?.market==='上櫃', raw=otc?(R322OtcDaily.getLatest()||r201Benchmark(indexContext,true)):R166IndexDaily.getLatest(),status=otc?{ok:!!raw,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
   let bars=raw&&R162Compare.readSeries(raw);
   const indexTitle=otc?'櫃買指數':'加權指數';
   const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜日 K 圖';
   if(!status.ok||!bars||bars.length<20||bars.some(x=>!x.candle)){
-   if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數同日完整開高低收待核對；不以加權指數代替。</div>';return;}
+   if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數完整開高低收待入庫（至少20根）；不以加權指數代替。<button class="r168-retry">重新讀取</button></div>';result.querySelector('button').onclick=()=>R322OtcDaily.ensure(true).then(render);return;}
    result.innerHTML=`<div class="r168-error" role="status"><b>加權指數歷史日K尚未入庫</b><br><small>需要 data/taiex-daily.json 的完整開高低收；不能使用推測K棒。</small><br><small>請執行 GitHub Actions 的 Official TAIEX daily K history。</small><br><small>${String(status.reason||'').replace(/[<>]/g,'')}</small><br><button type="button" class="r168-retry" style="margin-top:12px;background:#3ed6bf;border:0;border-radius:9px;padding:8px 14px;color:#063441;font-weight:800">重新讀取指數資料</button></div>`;
    result.querySelector('.r168-retry')?.addEventListener('click',()=>{result.textContent='重新讀取官方指數資料…';Promise.resolve(R166IndexDaily.retry()).then(render).catch(render)});
    return;
@@ -6566,7 +6590,7 @@ const R168HomeIndex=(()=>{
   indexContext=stock?.market==='上櫃'?stock:null;
   periodMode="day";chartEnd=null;selectedDate=null;currentDays=20;previousFocus=document.activeElement;
   const node=overlay();node.hidden=false;render();node.querySelector('.r168-close:not([data-r308-full])').focus();
-  Promise.resolve(R166IndexDaily.ensure()).then(()=>{if(!node.hidden)render()}).catch(()=>{if(!node.hidden)render()});
+  Promise.resolve(indexContext?.market==='上櫃'?R322OtcDaily.ensure():R166IndexDaily.ensure()).then(()=>{if(!node.hidden)render()}).catch(()=>{if(!node.hidden)render()});
  }
  function close(){const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}previousFocus?.focus?.();}
  function init(){window.addEventListener("resize",()=>{const n=document.getElementById("r168-index-modal");if(n&&!n.hidden&&zoomed)render();});bind();if(!observer){observer=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;bind()})});observer.observe(document.body,{childList:true,subtree:true});}
@@ -6578,7 +6602,7 @@ const R168HomeIndex=(()=>{
 globalThis.ChaopanHomeIndexR168=R168HomeIndex;
 
 
-function renderDetail(){const c=state.detail;if(!c)return;R166IndexDaily.ensure();const starred=state.watch.has(c.market+'-'+c.code),cls=c.changePct>0?'rising':c.changePct<0?'falling':'neutral';
+function renderDetail(){const c=state.detail;if(!c)return;R166IndexDaily.ensure();if(c.market==='上櫃')R322OtcDaily.ensure();const starred=state.watch.has(c.market+'-'+c.code),cls=c.changePct>0?'rising':c.changePct<0?'falling':'neutral';
   $('#modalContent').innerHTML=`<div class="detail-title"><div><div class="eyebrow">STOCK ANALYSIS / ${esc(c.market)} · R132</div><h2 id="modalTitle">${esc(c.code)} ${esc(c.name)}</h2><div class="breakout-star-line">${breakoutStarHTML(c)} ${breakoutQualityHTML(c)}</div>${breakoutQualityExplanation(c)}<div class="detail-sub">${esc(c.date)} 盤後資料${state.mode==='demo'?' · 示範':''}</div></div><div class="detail-price"><strong>${price(c.close)}</strong><div class="${cls}">${pct(c.changePct)}</div></div></div>${guidanceCard(c)}${globalThis.ChaopanMarketRegime?.badgeFor?.(c,state.marketIntel,state.payload?.asOf)||''}<div class="chart-area"><div class="chart-top"><strong>歷史K線／成交量／均線</strong><button type="button" class="chaopan-expand" onclick="globalThis.ChaopanExpandChart(this)" aria-label="橫向放大K線">⛶ 橫向放大</button><div class="chart-range"><button class="range-btn ${state.chartDays===20?'active':''}" data-days="20">20日</button><button class="range-btn ${state.chartDays===60?'active':''}" data-days="60">60日</button><button class="range-btn ${state.chartDays===120?'active':''}" data-days="120">120日</button><button type="button" class="zoom-btn" data-zoom="in" aria-label="K線放大">＋</button><button type="button" class="zoom-btn" data-zoom="out" aria-label="K線縮小">－</button></div></div><div class="chart-window-notice" role="status">${(c.bars||[]).length<state.chartDays?`⚠ 已選 ${state.chartDays} 日，目前只有 ${(c.bars||[]).length} 根可用K線；不得視為完整 ${state.chartDays} 日型態。`:`本圖使用最近 ${Math.min(state.chartDays,(c.bars||[]).length)} 根K線。`}</div><div class="fib-toolbar"><button type="button" class="fib-toggle" aria-pressed="${!globalThis.ChaopanFibHidden}" onclick="globalThis.ChaopanToggleFib(this)">${globalThis.ChaopanFibHidden?'費波那契：隱藏':'費波那契：顯示'}</button><small>紅黃綠三色區帶｜最近120根歷史資料為基準</small></div><button type="button" class="fib-toggle" aria-pressed="${!globalThis.ChaopanRangeHidden}" onclick="globalThis.ChaopanToggleRange(this)">${globalThis.ChaopanRangeHidden?'盤整框：隱藏':'盤整框：顯示'}</button><button type="button" class="fib-toggle gap-toggle" aria-pressed="${!globalThis.ChaopanGapHidden}" onclick="globalThis.ChaopanToggleGaps(this)">${globalThis.ChaopanGapHidden?'缺口：隱藏':'缺口：顯示'}</button><span class="r58-breakout-audit" role="status">${esc(auditConsolidationBreakout(c).text)}</span><span class="r64-direction" role="status">${esc(consolidationDirection(c).text)}</span><span class="range-status">${(()=>{const r=detectConsolidation(c.bars||[]);return r?`最近盤整：${r.age}根前，${price(r.lower)}～${price(r.upper)}（${r.state==='down'?'已跌破':r.state==='up'?'已突破':r.state==='retest'?'回測確認（價格）':r.state==='retest_pending'?'回測待確認':r.state==='continuation'?'突破延續':'區間內'}；上緣${r.upperTouches}次／下緣${r.lowerTouches}次獨立測試）`:(auditConsolidationBreakout(c).status==='data_gap'?'⚠ K線資料不足，盤整框待核對':'最近60根未找到有效盤整區間');})()}</span><div id="chartSvg" class="${[globalThis.ChaopanFibHidden?'fib-hidden':'',globalThis.ChaopanRangeHidden?'range-hidden':'',globalThis.ChaopanGapHidden?'gap-hidden':''].filter(Boolean).join(' ')}" aria-label="雙指捏合可縮放K線">${makeChart(c.bars||[],latestNeck(c),state.chartDays,supportLines(c),c.structureV23?.necklines||[],r220Defense(c),c.date,{priceAdjustment:!!c.possiblePriceAdjustment})}</div><small class="chart-zoom-hint">日K以 ${esc(c.date)} 收盤為準；選定期間K棒決定價格縱軸，範圍外歷史頸線可在「明日操作」的關鍵價位觀察。非即時。</small><div class="chart-legend"><span>━━ 橘色：最新頸線</span><span style="color:#c8a5e8">━━ 淺紫：其他頸線／最後防守</span><span style="color:#3dd9ba">━━ 第一支撐</span><span style="color:#76abfa">━━ 第二支撐</span><span style="color:#ffd36e">━━ MA5</span><span style="color:#8dafff">━━ MA10</span><span style="color:#eaa8ec">━━ MA20</span><span style="color:#48b7c6">▰ 費波那契三色背景（可關閉）</span><span>紅漲綠跌</span><span>灰0：防守前兆｜橘1：第一根轉弱｜紅2：第二根轉弱（均為收盤後訊號）</span></div></div>
  ${R162Compare.panel(c,state.marketIntel,state.chartDays,state.mode!=='demo')}${mainTrendResearchPanel(c)}<details class="research-fold"><summary>▥ 均線強弱、六條均線與趨勢結構</summary>${maPanel(c)}${sixMaPanel(c)}${trendModePanel(c)}</details>
  <details class="research-fold"><summary>▥ 突破紅綠K、量價與續強證據</summary>${breakoutTrackPanel(c)}${liquidityPanel(c)}${continuationPanel(c)}${confirmedStrengthPanel(c)}${phasePanel(c)}</details>
@@ -7571,7 +7595,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R321-20261210-index-view';
+ const BUILD_ID='R322-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
