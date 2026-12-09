@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R281-20261209-gap-safe */
+/* CHAOPAN_RADAR_BUILD: R282-20261209-home-sync */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -5288,7 +5288,7 @@ async function loadData(){
     // If the radar day agrees, show the independent indicators immediately.
     if(state.payload?.asOf===obj.asOf){
      state.marketIntel=result.v;
-     const el=$('#intelMarket');if(el)el.innerHTML=ChaopanIntel.marketPanel(result.v,obj.asOf);
+     const el=$('#intelMarket');if(el)el.innerHTML=ChaopanIntel.marketPanel(result.v,obj.asOf);r282PaintHomeIndex();
      institutionalBoard();renderRelativeStrength();
      if(globalThis.ChaopanInvestorV100)ChaopanInvestorV100.mount({radar:state.payload,universe:state.universe,intel:state.marketIntel,mode:state.mode,tomorrow:r42ScanCache,holdings:globalThis.ChaopanPortfolioR140?.load?.()||[],review:globalThis.ChaopanPortfolioR140?.review});
     }
@@ -5348,6 +5348,24 @@ async function demoMode(){
   try{const res=await fetch('./data/demo.json'); if(!res.ok)throw new Error('failed');state.payload=await res.json();state.mode='demo';render();toast('已開啟示範畫面：不代表真實行情')}
   catch(ex){toast('無法開啟示範資料')}
 }
+function r282HomeIndexQuote(bars,asOf){
+ if(!Array.isArray(bars)||bars.length<2)return null;
+ const a=bars.at(-1),b=bars.at(-2);
+ if(!a||!b||a[0]<String(asOf||'')||!(a[4]>0&&b[4]>0))return null;
+ return {date:a[0],close:a[4],pct:(a[4]/b[4]-1)*100};
+}
+function r282PaintHomeIndex(){
+ if(state.mode==='demo')return;
+ const q=r282HomeIndexQuote(R166IndexDaily.getLatest(),state.payload?.asOf);
+ const el=document.querySelector('#intelMarket .intel-index');
+ if(!q||!el||!el.querySelector('span')?.textContent.includes('加權指數'))return;
+ const fmt=v=>v.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+ el.querySelector('strong').textContent=fmt(q.close);
+ const small=el.querySelector('small');small.textContent=(q.pct>0?'+':'')+fmt(q.pct)+'%';small.className=q.pct>0?'up':q.pct<0?'down':'flat';
+ el.querySelector('em').textContent=q.date;
+ const head=document.querySelector('#intelMarket .intel-market-head span');
+ if(head&&q.date!==state.payload?.asOf)head.textContent='各來源日期獨立 · 尚未同步';
+}
 function render(){return r185Scoped(()=>renderR185())}
 function renderR185(){
   r150ScheduleStageRefresh(state.payload?.asOf||'—');
@@ -5355,7 +5373,7 @@ function renderR185(){
   const filterPanel=document.querySelector('#r131Screener'),filterDisclosure=filterPanel?.closest('details');
   if(!filterDisclosure||filterDisclosure.open)r131Render();
   const x=state.payload||{candidates:[],counts:{}};
-  const intel=$('#intelMarket');if(intel)intel.innerHTML=ChaopanIntel.marketPanel(state.marketIntel,x.asOf);
+  const intel=$('#intelMarket');if(intel)intel.innerHTML=ChaopanIntel.marketPanel(state.marketIntel,x.asOf);r282PaintHomeIndex();
   $('#marketDate').textContent=(x.asOf||'—')+(state.mode==='demo'?' · 範例':'');
   const trace=continuationDataSummary();
   $('#dataStatus').textContent=modeName()+(trace.available>0?
@@ -6142,6 +6160,7 @@ const R166IndexDaily=(()=>{
      finally{if(timer!==null)clearTimeout(timer);}
     }
     if(!snapshot)throw Error(lastError);
+    r282PaintHomeIndex();
     if(r214SessionRevision!==sessionBefore&&state.universe&&typeof render==='function')render();
     if(snapshot!==before&&state.detail&&state.detail.market==='上市'&&typeof renderDetail==='function'){
      const sheet=document.querySelector('#modalOverlay .sheet'),scroll=sheet?.scrollTop||0;
@@ -7447,7 +7466,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R281-20261209-gap-safe';
+ const BUILD_ID='R282-20261209-home-sync';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
