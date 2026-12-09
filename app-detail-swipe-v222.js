@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R289-20261209-period-audit */
+/* CHAOPAN_RADAR_BUILD: R303-20261209-market-isolation */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4326,9 +4326,19 @@ function r277PeriodMarkup(raw,date){
  const names={year:'年K',quarter:'季K',month:'月K',week:'週K',day:'日K'};
  return '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:6px 0">'+r277IndexPeriods(raw,date,r214Sessions?.dates).map(x=>`<div style="text-align:center;border:1px solid #496373;padding:3px"><b>${names[x.period]}</b><div>${x.trend}</div><small>${x.count}根</small></div>`).join('')+'</div><small>完整K線／5期均線方向，未完成週期不計；僅研究背景。</small>';
 }
+// R300: research-only multi-period agreement, missing periods never vote.
+function r300Agreement(periods){
+ const valid=periods.filter(x=>['偏多','偏空','持平'].includes(x.trend));
+ const up=valid.filter(x=>x.trend==='偏多').length,down=valid.filter(x=>x.trend==='偏空').length;
+ return {up,down,flat:valid.length-up-down,missing:5-valid.length,label:valid.length<2?'資料不足':up===valid.length?'已核對週期同向偏多':down===valid.length?'已核對週期同向偏空':'週期分歧／持平'};
+}
+function r300AgreementMarkup(raw,date){
+ const a=r300Agreement(r277IndexPeriods(raw,date,r214Sessions?.dates));
+ return `<div class="r300-agreement" style="padding:6px;border:1px solid #496373;border-radius:6px;margin:6px 0"><b>五週期共振研究</b><div>${a.label}</div><small>偏多 ${a.up}｜偏空 ${a.down}｜持平 ${a.flat}｜不足 ${a.missing}／5</small><small style="display:block">僅完整週期投票，不作正式買賣判斷。</small></div>`;
+}
 function r272IndexPanel(raw,date){
  const all=r272IndexSignals(raw,date),s=all.at(-1),events=all.filter(x=>x.event).slice(-6).reverse();
- return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small>${r277PeriodMarkup(raw,date)}<div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
+ return `<section class="r164-panel r272-index-risk" style="margin:8px 0;padding:10px" aria-label="大盤跌勢與打腳研究"><b>大盤跌勢／打腳警訊</b><div style="margin:5px 0;font-weight:700">${esc(r272SignalText(s))}</div>${s?`<small>${esc(s.date)}｜距近60日／本波高點 ${s.dd.toFixed(2)}%${s.lowDate?'｜腳底日 '+esc(s.lowDate):''}${s.neck!==null?'｜前波反彈壓力 '+r164Fmt(s.neck):''}</small>${r277PeriodMarkup(raw,date)}${r300AgreementMarkup(raw,date)}<div class="r276-divergence"><small>背離確認（延後2個交易日）：${esc([s.divergence.bull.length?'底背離 '+s.divergence.bull.join('／'):'',s.divergence.bear.length?'頂背離 '+s.divergence.bear.join('／'):''].filter(Boolean).join('；')||'本日無新確認')}${s.divergence.pivotDate?'｜轉折 '+esc(s.divergence.pivotDate):''}</small></div><details><summary>最近警訊</summary>${events.map(x=>`<div><small>${esc(x.date)}｜${esc(r272SignalText(x))}</small></div>`).join('')||'<small>無事件</small>'}</details><small>候選不等於底部；收盤研究，非交易指令。</small>`:'<small>完整同日交易日曆及開高低收不足，暫不判斷。</small>'}</section>`;
 }
 
 function r251MarketLights(c){
@@ -6421,7 +6431,7 @@ const R168HomeIndex=(()=>{
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點選K棒可查看單日開高低收</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
-   </div></div>${r272IndexPanel(historyMatrix,asOf.date)}
+   </div></div>${otc?'':r272IndexPanel(historyMatrix,asOf.date)}
    ${r174IndexExtras(bars,indexTitle)}
    ${r200CrossCard({date:realLast.date,bars:bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume]),market:otc?'上櫃':'上市'},{close:realLast.close,fresh:dateMatch&&!chaopanEodFreshness(realLast.date).stale},true)}
    <div class="r171-tip">${shown.length}根日K｜左右滑動查看；前段／後段瀏覽歷史；點K棒看價量｜${verifiedVolume?'官方成交量':'成交量尚未核實'}</div>
@@ -7470,7 +7480,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R289-20261209-period-audit';
+ const BUILD_ID='R303-20261209-market-isolation';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
