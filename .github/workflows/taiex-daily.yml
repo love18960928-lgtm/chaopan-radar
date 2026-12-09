@@ -173,7 +173,7 @@ jobs:
               print('R193_INDEX_OK',obj['asOf'],len(rows),'target',minimum,flush=True)
           if __name__=='__main__': main()
           PYINDEX
-      - name: R279 resume historical months
+      - name: R280 resume historical months (oldest first)
         if: ${{ !inputs.publish_only }}
         timeout-minutes: 12
         run: python -u scripts/backfill_taiex_r279.py
