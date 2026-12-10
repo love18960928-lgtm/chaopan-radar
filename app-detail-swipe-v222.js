@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R340-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R341-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4292,13 +4292,13 @@ function r272Drawdown(bars){
    const broke=priorLow!==null&&l<priorLow;
    if(broke){low=l;lowDate=date;}
    const fail=foot>0&&rebounding&&broke;
-   if(fail){brokenLow=priorLow;neck=reboundHigh;rebounding=false;confirmed=false;stable=0;recovery=0;phase=confirmDate?'止跌失敗':'前腳失守／再探底';confirmDate=null;confirmIndex=null;event=true;}
+   if(fail){brokenLow=priorLow;neck=Math.max(neck??0,reboundHigh??0);rebounding=false;confirmed=false;stable=0;recovery=0;phase=confirmDate?'止跌失敗':'前腳失守／再探底';confirmDate=null;confirmIndex=null;event=true;}
    if(!rebounding){
     const near=low!==null&&l<=low*1.03;
     const reversal=((broke||near)&&shadow>=.35&&position>=.60)||(broke&&day>0&&shadow>=.20&&position>=.75)||(day>=2.5&&c>p[2]&&position>=.65);
     const recentLow=bars.slice(Math.max(0,i-5),i+1).some(b=>b[0]===lowDate);
     // A rebound needs severe drawdown and evidence available at this close only.
-    if(100*(low/peak-1)<=-7&&dd<=-3&&recentLow&&reversal){foot++;rebounding=true;reboundHigh=h;stable=0;phase=`${fail?'前腳失守／':''}第${foot}腳候選／反彈觀察`;event=true;}
+    if(!fail&&100*(low/peak-1)<=-7&&dd<=-3&&recentLow&&reversal){foot++;rebounding=true;reboundHigh=h;stable=0;phase=`${fail?'前腳失守／':''}第${foot}腳候選／反彈觀察`;event=true;}
     else if(!event)phase=dd<=-7?'急跌／尋找止跌':'下跌預警';
    }else if(!event){
     reboundHigh=Math.max(reboundHigh,h);
@@ -4310,7 +4310,7 @@ function r272Drawdown(bars){
     if(c>m20&&c>m10&&c>low*1.05&&(neck===null||c>neck))recovery++;else recovery=0;
     if(confirmed&&recovery>=5){active=false;phase='回復觀察';event=true;}
    }
-   if(active&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
+   if(active&&!event&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
   }
   out.push({date,phase,event,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,confirmDate,followDays:confirmIndex===null?null:i-confirmIndex,dd,day,ma5:m5,ma10:m10,ma20:m20});
  }
@@ -7651,7 +7651,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R340-20261210-index-view';
+ const BUILD_ID='R341-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
