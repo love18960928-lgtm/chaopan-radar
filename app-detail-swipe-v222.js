@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R326-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R327-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6498,14 +6498,14 @@ const R168HomeIndex=(()=>{
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
 
-  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:!otc,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:true,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
   const fibAvailable=svg.includes('class="chaopan-fib-layer"');
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
   result.innerHTML=`<div class="r168-result r171-chart" data-r171-version="R174">
    <div class="r168-date">${realLast.date} 盤後｜${dateMatch?'大盤與個股盤後日期一致':'大盤與個股盤後日期不同，只看各自歷史'}</div>
    <div style="font-size:23px;font-weight:800;margin:4px 0">${fmt(realLast.close)} <span style="font-size:16px;color:${tone}">${diff>0?'+':''}${diff.toFixed(2)}%</span></div>
-   <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="加權K線操控">
+   <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="${indexTitle}K線操控">
      <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
      <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
@@ -7596,7 +7596,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R326-20261210-index-view';
+ const BUILD_ID='R327-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
