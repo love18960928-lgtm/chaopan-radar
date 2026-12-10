@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R355-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R356-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4672,7 +4672,7 @@ function r252Bind(root,c){
   $q('.r254-assumptions summary').textContent='假設 '+ratio.options[ratio.selectedIndex].text+'・'+shape.options[shape.selectedIndex].text;
   if(recalc||!rows.length)rows=keys.map(k=>{const x=r251Scenario(c,t.bars,lim,k.p,Number(ratio.value),shape.value,levels);const events=x?[...r252PatternEvents(c,t.bars,x,pattern,r214Sessions?.dates),...r265Events(context,data.close,x.p)]:[];return {...k,x,events};}).filter(r=>r.x);
   $q('.r253-price-select').disabled=!rows.length;
-  $q('.r253-price-select').innerHTML=rows.map(r=>`<option value="${r.p}">${fmt(r.p)} 元｜${esc(r254LevelShort(r.name))}</option>`).join('');
+  $q('.r253-price-select').innerHTML=rows.map(r=>`<option value="${r.p}">${fmt(r.p)} 元 (${r164Pct(r.pct)})｜${esc(r254LevelShort(r.name))}</option>`).join('');
   if(!rows.some(r=>r.p===pick))pick=rows.find(r=>r.p===data.close)?.p??rows[0]?.p;selected();
  }
  $q('.r253-price-select').onchange=()=>{pick=Number($q('.r253-price-select').value);selected();};
@@ -7399,7 +7399,7 @@ function r258BindEtf(root,c,r,m,fresh){
   if(!model.ok){q('.r252-rows').innerHTML=`<div class="r258-blocked" role="status">${esc(model.reason)}<small>暫停隔日技術情境；仍可輸入價格試算損益。</small></div>`;q('.r254-assumptions').hidden=true;select.hidden=true;let manual=q('.r258-manual-price');if(!manual){manual=document.createElement('input');manual.className='r258-manual-price';manual.type='number';manual.step='any';manual.min='0.01';manual.value=Number.isFinite(pick)?pick:'';manual.setAttribute('aria-label','手動試算價格');select.after(manual);manual.oninput=()=>{pick=Number(manual.value);if(!(pick>0))pick=NaN;selected()};}selected();return;}
   q('.r254-assumptions summary').textContent='假設 '+ratio.options[ratio.selectedIndex].text+'・'+shape.options[shape.selectedIndex].text;
   if(recalc||!rows.length)rows=model.keys.map(k=>{const x=r251Scenario(c,model.t.bars,model.lim,k.p,Number(ratio.value),shape.value,model.levels);return {...k,x,events:x?[...r252PatternEvents(c,model.t.bars,x,model.pattern,r214Sessions?.dates),...r265Events(model.context,Number(c.close),x.p)]:[]};}).filter(z=>z.x);
-  select.disabled=!rows.length;select.innerHTML=rows.map(z=>`<option value="${z.p}">${fmt(z.p)} 元｜${esc(r254LevelShort(z.name))}</option>`).join('');if(!rows.some(z=>z.p===pick))pick=rows.find(z=>z.p===Number(c.close))?.p??rows[0]?.p;selected();
+  select.disabled=!rows.length;select.innerHTML=rows.map(z=>`<option value="${z.p}">${fmt(z.p)} 元 (${r164Pct(z.pct)})｜${esc(r254LevelShort(z.name))}</option>`).join('');if(!rows.some(z=>z.p===pick))pick=rows.find(z=>z.p===Number(c.close))?.p??rows[0]?.p;selected();
  }
  ci.oninput=qi.oninput=()=>refresh(false);ui.onchange=mi.onchange=()=>refresh(false);ratio.onchange=shape.onchange=()=>refresh(true);select.onchange=()=>{pick=Number(select.value);selected()};refresh(true);
 }
@@ -7768,7 +7768,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R355-20261210-index-view';
+ const BUILD_ID='R356-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
