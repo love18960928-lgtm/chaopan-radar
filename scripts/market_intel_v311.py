@@ -22,6 +22,8 @@ LOG = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / 'data' / 'market-intel.json'
 SCHEMA = 'chaopan.market.v311'
+# Ordinary stock codes and published ETF-style codes; never include warrant codes.
+SECURITY_CODE = r'(?:\d{4}|00\d{3}[A-Z]|00\d{4})'
 
 def number(value):
     if isinstance(value, bool) or value is None: return None
@@ -91,7 +93,7 @@ def twse_t86(payload, target):
     for row in rows:
         if not isinstance(row,list) or len(row)<=max(col,fr,tr,dl):continue
         code=str(row[col]).strip()
-        if not re.fullmatch(r'\d{4}',code):continue
+        if not re.fullmatch(SECURITY_CODE,code):continue
         vals=[number(row[i]) for i in (fr,tr,dl)]
         if any(v is None for v in vals):continue
         result['上市-'+code]={'date':target,'foreignLots':round(vals[0]/1000,3),'trustLots':round(vals[1]/1000,3),'dealerLots':round(vals[2]/1000,3),'source':'TWSE T86','broker':None,
@@ -118,7 +120,7 @@ def tpex_3insti(payload, target):
     for row in payload:
         if not isinstance(row,dict) or (report_date(pick(row,keys['date'])) or envelope_date)!=target:continue
         code=str(pick(row,keys['code']) or '').strip()
-        if not re.fullmatch(r'\d{4}',code):continue
+        if not re.fullmatch(SECURITY_CODE,code):continue
         vals=[number(pick(row,keys[k])) for k in ('foreign','trust','dealer')]
         if any(v is None for v in vals):continue
         result['上櫃-'+code]={'date':target,'foreignLots':round(vals[0]/1000,3),'trustLots':round(vals[1]/1000,3),'dealerLots':round(vals[2]/1000,3),'source':'TPEx 3insti','broker':None,
@@ -208,7 +210,7 @@ def twse_margin(payload,target):
         for row in table.get('data') or []:
             if not isinstance(row,list) or len(row)<=max(ci,*balances,*priors):continue
             code=str(row[ci]).strip()
-            if not re.fullmatch(r'\d{4}',code):continue
+            if not re.fullmatch(SECURITY_CODE,code):continue
             vals=[number(row[i]) for i in [priors[0],balances[0],priors[1],balances[1]]]
             if any(v is None or v<0 for v in vals):continue
             out['上市-'+code]={
@@ -398,7 +400,7 @@ def tpex_margin_html(html,target):
     for row in parser.rows:
         if len(row)<15:continue
         code=row[0].strip();name=row[1].strip()
-        if not re.fullmatch(r'\d{4}',code) or not name:continue
+        if not re.fullmatch(SECURITY_CODE,code) or not name:continue
         numbers=[number(row[j]) for j in (2,3,4,5,6,10,11,12,13,14)]
         if any(x is None or x<0 or x!=int(x) for x in numbers):continue
         prev,buy,sell,cash,today,shortprev,shortsell,shortbuy,shortreturn,shorttoday=numbers
@@ -597,12 +599,12 @@ def institutional_history(out, old):
     target=out['asOf']
     def clean(rows):
         if not isinstance(rows,dict): return {}
-        return {k:v for k,v in rows.items() if re.fullmatch(r'(上市|上櫃)-\d{4}',k) and isinstance(v,list) and len(v)==3 and all(type(n) is int and abs(n)<=9007199254740991 for n in v)}
+        return {k:v for k,v in rows.items() if re.fullmatch(r'(上市|上櫃)-'+SECURITY_CODE,k) and isinstance(v,list) and len(v)==3 and all(type(n) is int and abs(n)<=9007199254740991 for n in v)}
     def snapshot(obj,day):
         rows={}
         for market,source_key,source in [('上市','twse_t86','TWSE T86'),('上櫃','tpex','TPEx 3insti')]:
             if obj.get('sources',{}).get(source_key,{}).get('status') not in ('ok','retained'): continue
-            group={k:v for k,v in obj.get('stocks',{}).items() if re.fullmatch(market+r'-\d{4}',k) and isinstance(v,dict) and v.get('date')==day and v.get('source')==source}
+            group={k:v for k,v in obj.get('stocks',{}).items() if re.fullmatch(market+'-'+SECURITY_CODE,k) and isinstance(v,dict) and v.get('date')==day and v.get('source')==source}
             if market=='上市' and len(group)>=100 and all(number(v.get('dealerLots'))==0 for v in group.values()): continue
             for k,v in group.items():
                 vals=[number(v.get(field)) for field in ('foreignLots','trustLots','dealerLots')]
