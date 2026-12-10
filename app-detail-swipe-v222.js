@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R346-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R347-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3416,7 +3416,7 @@ function r339Context(a){
  const w=a.slice(-20),mid=w.reduce((t,b)=>t+b.close,0)/20,sd=Math.sqrt(w.reduce((t,b)=>t+(b.close-mid)**2,0)/20);
  return {pdi,mdi,adx,mid,upper:mid+2*sd,lower:mid-2*sd};
 }
-function r346Risk(a,context,macdGap){
+function r347Risk(a,context,macdGap){
  if(a.length<20)return null;
  const c=a.at(-1).close,ma=n=>a.slice(-n).reduce((t,b)=>t+b.close,0)/n;
  const score=+(c<ma(5))+(c<ma(10))+(c<ma(20))+(ma(5)<ma(10))+(c/a.at(-6).close<=.97)+(c/Math.max(...a.slice(-20).map(b=>b.close))<=.95);
@@ -3447,7 +3447,7 @@ function r332Rebound(bars,position){
  const vols=a.slice(-20).map(x=>x.volume),volumeBaseline=vols.every(v=>Number.isFinite(v)&&v>0)?vols.reduce((t,v)=>t+v,0)/20:null;
  const div=r276Divergence(raw),recent=div.slice(-5).map((x,i)=>({x,date:raw[raw.length-Math.min(5,div.length)+i][0]})).filter(z=>z.x.bull.length||z.x.bear.length);
  const context=r339Context(a);
- return {risk:r346Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
+ return {risk:r347Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
 }
 function r332ReboundHTML(bars,position,unit="點",etf=false){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
@@ -3551,8 +3551,9 @@ function r201CashEvents(c){
 function r274StockAdjusted(c,bars){
  const fail=reason=>({bars:null,reason,adjusted:0});
  const d=c?.corporateActions;
- if(!Array.isArray(bars)||!bars.length||!d||d.coverageStart>bars[0][0]||d.coverageEnd<c.date||!r177EtfDate({latestDate:d.coverageStart})||!r177EtfDate({latestDate:d.coverageEnd})||d.coverageStart>d.coverageEnd||!Array.isArray(d.events)||!['TWSE','TPEx'].includes(d.source))return fail('個股公司行動完整資料待核對');
+ if(!Array.isArray(bars)||!bars.length||!Array.isArray(bars[0])||!d||d.coverageStart>bars[0][0]||d.coverageEnd<c.date||!r177EtfDate({latestDate:d.coverageStart})||!r177EtfDate({latestDate:d.coverageEnd})||d.coverageStart>d.coverageEnd||!Array.isArray(d.events)||!['TWSE','TPEx'].includes(d.source))return fail('個股公司行動完整資料待核對');
  const copy=bars.map(b=>Array.isArray(b)?b.slice():[]), sessions=r214Sessions?.dates;
+ if(!r177EtfDate({latestDate:c.date}))return fail('行情日期待核對');
  if(!Array.isArray(sessions)||copy.at(-1)?.[0]!==c.date||copy.some((b,i)=>b.length<6||!r177EtfDate({latestDate:b[0]})||b.slice(1,5).some(v=>!r194ValidPrice(numeric(v)))||Number(b[2])<Math.max(Number(b[1]),Number(b[3]),Number(b[4]))||Number(b[3])>Math.min(Number(b[1]),Number(b[2]),Number(b[4]))||(i>0&&b[0]<=copy[i-1][0])))return fail('日K或交易日曆待核對');
  let adjusted=0; const seen=new Set();
  for(const e of d.events){
@@ -7664,7 +7665,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R346-20261210-index-view';
+ const BUILD_ID='R347-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
