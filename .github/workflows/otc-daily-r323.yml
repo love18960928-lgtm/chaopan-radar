@@ -1,4 +1,4 @@
-name: 櫃買指數資料發布 R323
+name: 櫃買指數資料發布 R324
 on:
   workflow_dispatch:
   schedule:
@@ -29,7 +29,7 @@ jobs:
           b=d['bars']
           assert d['schema']=='chaopan-otc-daily-v1' and d['source']=='TPEx/tpex_index'
           assert d['asOf']==b[-1][0]
-          assert len(b)>=20 and len(b)<=20000
+          if not 20 <= len(b) <= 20000: raise ValueError(f"Invalid bar count: {len(b)}; expected 20–20000")
           dates=[dt.date.fromisoformat(x[0]) for x in b]
           assert dates==sorted(set(dates))
           assert all((y-x).days<=20 for x,y in zip(dates[-20:-1],dates[-19:]))
