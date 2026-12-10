@@ -592,6 +592,37 @@ def retained_index_valid(key,record,target):
     except (ValueError,TypeError,KeyError,AttributeError):return False
 
 
+def institutional_history(out, old):
+    """Archive verified net flows (shares), never infer holdings or fill missing dates."""
+    target=out['asOf']
+    def clean(rows):
+        if not isinstance(rows,dict): return {}
+        return {k:v for k,v in rows.items() if re.fullmatch(r'(上市|上櫃)-\d{4}',k) and isinstance(v,list) and len(v)==3 and all(type(n) is int and abs(n)<=9007199254740991 for n in v)}
+    def snapshot(obj,day):
+        rows={}
+        for market,source_key,source in [('上市','twse_t86','TWSE T86'),('上櫃','tpex','TPEx 3insti')]:
+            if obj.get('sources',{}).get(source_key,{}).get('status') not in ('ok','retained'): continue
+            group={k:v for k,v in obj.get('stocks',{}).items() if re.fullmatch(market+r'-\d{4}',k) and isinstance(v,dict) and v.get('date')==day and v.get('source')==source}
+            if market=='上市' and len(group)>=100 and all(number(v.get('dealerLots'))==0 for v in group.values()): continue
+            for k,v in group.items():
+                vals=[number(v.get(field)) for field in ('foreignLots','trustLots','dealerLots')]
+                if any(n is None or abs(n*1000-round(n*1000))>1e-6 or abs(n*1000)>9007199254740991 for n in vals): continue
+                rows[k]=[round(n*1000) for n in vals]
+        return rows
+    hist={}
+    for day,rows in (old.get('institutionalHistory') or {}).items():
+        if date_iso(day)==day and day<=target and (v:=clean(rows)): hist[day]=v
+    previous=old.get('asOf')
+    if previous and date_iso(previous)==previous and previous<=target:
+        v=snapshot(old,previous)
+        if v: hist.setdefault(previous,{}).update(v)
+    current=snapshot(out,target)
+    # Prior same-day observations are not proof of a current validated source.
+    hist.pop(target,None)
+    if current: hist[target]=current
+    return {day:hist[day] for day in sorted(hist)[-30:]}
+
+
 def save(out, path=DEST):
     if not any(out.get(k) for k in ('stocks','indices','institutional','margin','marginMarket','derivatives')):
         LOG.warning('No verified source passed; retaining existing JSON.');return False
@@ -669,7 +700,8 @@ def save(out, path=DEST):
     if current:history[target]=current
     history={k:history[k] for k in sorted(history)[-30:]}
     out['marginHistory']=history
-    trading_days=verified_trading_days(target) if current and len(history)>=6 else []
+    out['institutionalHistory']=institutional_history(out,old if 'old' in locals() and isinstance(old,dict) else {})
+    trading_days=verified_trading_days(target)
     for code,record in out.get('margin',{}).items():
         if not isinstance(record,dict):continue
         for days in (5,20):
