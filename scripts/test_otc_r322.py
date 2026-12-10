@@ -1,5 +1,6 @@
 import unittest
-from update_otc_r322 import parse, merge, num
+from update_otc_r322 import parse, merge, num, parse_history, backfill
+import datetime as dt
 class TestOTC(unittest.TestCase):
  def test_preserve_volume(self):
   self.assertEqual(merge([['2026-12-09',10,12,9,11,500]], [['2026-12-09',10,13,9,12,None]])[0][-1],500)
@@ -16,4 +17,11 @@ class TestOTC(unittest.TestCase):
   self.assertEqual(parse([dict(Date='115/12/09',Open='10',High='12',Low='9',Close='11')])[0][0],'2026-12-09')
  def test_empty(self):
   with self.assertRaises(ValueError): parse([])
+ def test_history(self):
+  obj={'tables':[{'fields':['日期','開盤指數','最高指數','最低指數','收盤指數'],'data':[['115/12/09','10','12','9','11']]}]}
+  self.assertEqual(parse_history(obj,2026,12)[0][0],'2026-12-09')
+  with self.assertRaises(ValueError): parse_history(obj,2026,11)
+ def test_backfill(self):
+  def loader(y,m): return [[f'{y}-{m:02d}-01',10,12,9,11,None]]
+  self.assertEqual(len(backfill([],dt.date(2026,12,9),loader,3)),3)
 if __name__=='__main__': unittest.main()
