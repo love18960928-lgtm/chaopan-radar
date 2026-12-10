@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R350-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R351-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4478,6 +4478,9 @@ function r350ChipHistory(c,intel,sessions){
  const validFlow=x=>Array.isArray(x)&&x.length===3&&x.every(Number.isSafeInteger);
  const collect=(h,valid)=>Object.entries(h||{}).filter(([d,v])=>r211HoldingDate(d)&&d<=cut&&v&&valid(v[key])).sort(([a],[b])=>a.localeCompare(b));
  const m=collect(intel.marginHistory,validBal),f=collect(intel.institutionalHistory,validFlow);
+ // ETF's own verified T86 daily report can supply today's observation before EOD history accumulates.
+ const ei=c.assetType==='ETF'&&c.market==='上市'?r190Institutional(c,target):null;
+ if(ei&&target<=cut){const values=[ei.foreignNetShares,ei.trustNetShares,ei.dealerNetShares];const i=f.findIndex(([d])=>d===target);if(i<0)f.push([target,{[key]:values}]);else if(f[i][1][key].some((n,j)=>n!==values[j]))f.splice(i,1);}
  const direct=globalThis.ChaopanIntel?.marginLight?.(intel,c);
  if(direct&&validBal(direct.marginLots)){const i=m.findIndex(([d])=>d===target);const v=[target,{[key]:direct.marginLots}];if(i>=0)m[i]=v;else m.push(v);}
  const calendar=Array.isArray(sessions)&&sessions.every((d,i)=>r211HoldingDate(d)&&(!i||d>sessions[i-1]))?sessions:[];
@@ -4492,8 +4495,11 @@ function r350ChipMarkup(c){
  if(typeof state==='undefined'||state.mode==='demo')return '';
  const x=r350ChipHistory(c,state.marketIntel,r214Sessions?.dates),m=x.margin,f=x.flow;
  const fmt=n=>Number.isSafeInteger(n)?n.toLocaleString('zh-TW'):'—',signed=n=>Number.isSafeInteger(n)?(n>0?'+':'')+fmt(n):'—';
- const flow=a=>a?a.map(n=>r190EtfLots(n)).join(' / '):'完整交易日不足';
- return `<section class="r164-panel" style="grid-column:1/-1"><b>融資融券／法人歷史</b><small style="display:block">${m?'融資資料 '+esc(m.date)+(m.date===c.date?'｜同日':'｜非當日'):'融資資料待取得'}</small>${m?`<div>融資 ${fmt(m.balance)} 張｜日增減 ${signed(m.day)} 張</div><small>5日 ${signed(m.d5)}｜20日 ${signed(m.d20)} 張</small><div>融券 ${fmt(m.short)} 張｜日增減 ${signed(m.shortDelta)} 張</div>`:''}<small style="display:block">${f?'法人歷史 '+esc(f.date)+'｜'+f.count+'筆日期':'法人歷史尚未累積'}（外資／投信／自營，張）</small>${f?`<div>5日 ${flow(f.d5)}</div><div>20日 ${flow(f.d20)}</div>`:''}<small>缺漏不補零；法人淨流量非持股成本。</small></section>`;
+ const tone=n=>Number.isSafeInteger(n)?n>0?'#ff858d':n<0?'#55e0b4':'inherit':'inherit';
+ const cell=(n,t,format=signed)=>`<div style="min-width:0;text-align:center"><small style="display:block;color:#a7c9d9">${t}</small><b style="color:${tone(n)}">${format(n)}</b></div>`;
+ const grid=(cells)=>`<div style="display:grid;grid-template-columns:repeat(${cells.length},minmax(0,1fr));gap:5px;margin:5px 0 8px">${cells.join('')}</div>`;
+ const flow=a=>a?grid(a.map((n,i)=>cell(n,['外資','投信','自營'][i],r190EtfLots))):'<small style="display:block;margin:4px 0 8px">完整交易日不足</small>';
+ return `<section class="r164-panel" style="grid-column:1/-1"><b>融資融券／法人歷史</b><small style="display:block;color:#a7c9d9;margin-top:5px">${m?'融資資料 '+esc(m.date)+(m.date===c.date?'｜同日':'｜非當日'):'融資資料待取得'}（張）</small>${m?grid([cell(m.balance,'餘額',fmt),cell(m.day,'日增減')])+grid([cell(m.d5,'5日增減'),cell(m.d20,'20日增減')])+grid([cell(m.short,'融券餘額',fmt),cell(m.shortDelta,'融券日增減')]):''}<div style="border-top:1px solid #294b5d;margin:6px 0"></div><small style="display:block;color:#a7c9d9">${f?'法人歷史 '+esc(f.date)+'｜'+f.count+'筆日期':'法人歷史尚未累積'}（張）</small>${f?`<div style="margin-top:5px">5日累計</div>${flow(f.d5)}<div>20日累計</div>${flow(f.d20)}`:''}<small style="display:block;color:#a7c9d9">缺漏不補零；法人淨流量非持股成本。</small></section>`;
 }
 function r251ResearchMini(c){
  const ins=r208Institution(c),t=r201TechnicalInput(c);
@@ -7712,7 +7718,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R350-20261210-index-view';
+ const BUILD_ID='R351-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
