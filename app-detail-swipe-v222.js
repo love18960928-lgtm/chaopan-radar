@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R335-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R336-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3404,7 +3404,7 @@ function r200Series(bars,date,close){
  if(!r194ValidPrice(close)||Math.abs(out.at(-1).close-close)>.001)return null;
  return out;
 }
-// R335: selected-day-only conditional next-session thresholds; no future bars.
+// R336: selected-day-only conditional next-session thresholds; no future bars.
 function r332Rebound(bars,position){
  if(!Array.isArray(bars)||!Number.isInteger(position)||position<0||position>=bars.length)return null;
  const prefix=bars.slice(0,position+1);let start=prefix.length-1;
@@ -3425,9 +3425,9 @@ function r332Rebound(bars,position){
  const vols=a.slice(-20).map(x=>x.volume),volumeBaseline=vols.every(v=>Number.isFinite(v)&&v>0)?vols.reduce((t,v)=>t+v,0)/20:null;
  return {close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
 }
-function r332ReboundHTML(bars,position){
+function r332ReboundHTML(bars,position,unit="點"){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
- const line=(label,v,color,down=false)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const p=(down?Math.floor(v*100+1e-8):Math.ceil(v*100-1e-8))/100,d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}點／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
+ const line=(label,v,color,down=false)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const p=(down?Math.floor(v*100+1e-8):Math.ceil(v*100-1e-8))/100,d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}${unit}／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
  return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0',true)}${line(r.kdGap===null?'KD資料不足':r.kdGap>0?'KD死亡交叉界線':r.kdGap<0?'KD黃金交叉界線':'KD雙線重合界線',r.kd,'#ffd36e',r.kdGap>0)}${line(r.macdGap===null?'MACD資料不足':r.macdGap>0?'MACD翻綠界線':r.macdGap<0?'MACD翻紅界線':'MACD零軸界線',r.macd,'#ffd36e',r.macdGap>0)}<small style="width:100%">RSI14（簡單平均） ${r.rsi.toFixed(1)}｜${r.volumeBaseline===null?'成交量不足，不確認量價':'近20日均量 '+Math.round(r.volumeBaseline).toLocaleString('zh-TW')}｜ATR短線情境，非反轉確認；KD假設隔日高低未擴張；交叉須嚴格高於／低於理論界線；量價另核。</small></div>`;
 }
 function r200CrossState(prev,now){const sign=v=>Math.abs(v)<1e-8?0:Math.sign(v);const a=sign(prev),b=sign(now);return b>0&&a<=0?'黃金交叉':b<0&&a>=0?'死亡交叉':b>0?'多方持續':b<0?'空方持續':'雙線重合';}
@@ -4910,7 +4910,8 @@ function r264BindPeriods(details,c){
  wrap.style.cssText='margin:8px 0;min-width:0';
  const labels={day:'日K',week:'週K',month:'月K',quarter:'季K',year:'年K'};
  wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" class="r264-adjust" ${c.assetType==='ETF'||c.corporateActions?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':c.corporateActions?'依公司行動參考價':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
- details.insertBefore(wrap,daily[0]||null);if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';
+ details.insertBefore(wrap,daily[0]||null);
+ if(!c.indexMode){const unified=document.createElement("button");unified.type="button";unified.textContent="⛶ 統一互動K線（五週期／隔日預判）";unified.style.cssText="width:100%;padding:9px;margin:5px 0;color:#e8f4fb;background:#245b63;border:1px solid #467888;border-radius:7px";unified.onclick=()=>globalThis.ChaopanHomeIndexR168.openAsset({...c,bars:r271LongBars(c)||c.bars});wrap.prepend(unified);}if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';
  const draw=()=>{const plain=mode==='day'&&!adj.checked;daily.forEach((e,i)=>{e.hidden=!plain;e.style.display=plain?dailyDisplays[i]:'none';});out.hidden=plain;if(plain)return;
   let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);if(t.reason||t.pending||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
   if(!reason&&(!Number.isFinite(Number(c.close))||!Array.isArray(bars)||!bars.length||Math.abs(Number(bars.at(-1)[4])-Number(c.close))>Math.max(1e-6,Number(c.close)*1e-8)))reason='收盤價與日K不符，暫停合成';
@@ -6493,11 +6494,12 @@ const R168HomeIndex=(()=>{
  }
  function render(){
   const result=document.querySelector('#r168-index-content');if(!result)return;
-  const otc=indexContext?.market==='上櫃', raw=otc?(R322OtcDaily.getLatest()||r201Benchmark(indexContext,true)):R166IndexDaily.getLatest(),status=otc?{ok:!!raw,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
+  const asset=assetContext, otc=!asset&&indexContext?.market==='上櫃', raw=asset?asset.bars:otc?(R322OtcDaily.getLatest()||r201Benchmark(indexContext,true)):R166IndexDaily.getLatest(),status=asset?{ok:!!raw}:otc?{ok:!!raw,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
   let bars=raw&&R162Compare.readSeries(raw);
-  const indexTitle=otc?'櫃買指數':'加權指數';
+  const indexTitle=asset?String(asset.code)+' '+String(asset.name||''):otc?'櫃買指數':'加權指數';
   const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜日 K 圖';
   if(!status.ok||!bars||bars.length<20||bars.some(x=>!x.candle)){
+   if(asset){result.textContent='個股／ETF完整日K不足20根或資料無效，暫停統一圖表。';return;}
    if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數完整開高低收待入庫（至少20根）；不以加權指數代替。<small class="r326-otc-status"></small><button class="r168-retry">重新讀取</button></div>';result.querySelector('.r326-otc-status').textContent='｜'+R322OtcDaily.status();result.querySelector('button').onclick=()=>{result.querySelector('.r326-otc-status').textContent='｜讀取中';R322OtcDaily.ensure(true).then(render);};return;}
    result.innerHTML=`<div class="r168-error" role="status"><b>加權指數歷史日K尚未入庫</b><br><small>需要 data/taiex-daily.json 的完整開高低收；不能使用推測K棒。</small><br><small>請執行 GitHub Actions 的 Official TAIEX daily K history。</small><br><small>${String(status.reason||'').replace(/[<>]/g,'')}</small><br><button type="button" class="r168-retry" style="margin-top:12px;background:#3ed6bf;border:0;border-radius:9px;padding:8px 14px;color:#063441;font-weight:800">重新讀取指數資料</button></div>`;
    result.querySelector('.r168-retry')?.addEventListener('click',()=>{result.textContent='重新讀取官方指數資料…';Promise.resolve(R166IndexDaily.retry()).then(render).catch(render)});
@@ -6524,21 +6526,21 @@ const R168HomeIndex=(()=>{
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
 
-  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,noVolume:!verifiedVolume,researchOverlay:true,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,etfMode:asset?.assetType==='ETF',priceAdjustment:!!asset?.possiblePriceAdjustment,noVolume:!verifiedVolume,researchOverlay:true,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
   const fibAvailable=svg.includes('class="chaopan-fib-layer"');
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
   result.innerHTML=`<div class="r168-result r171-chart" data-r171-version="R174">
    <div class="r168-date">${realLast.date} 盤後｜${dateMatch?'大盤與個股盤後日期一致':'大盤與個股盤後日期不同，只看各自歷史'}</div>
    <div style="font-size:23px;font-weight:800;margin:4px 0">${fmt(realLast.close)} <span style="font-size:16px;color:${tone}">${diff>0?'+':''}${diff.toFixed(2)}%</span></div>
-   <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="${indexTitle}K線操控">
+   <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="${esc(indexTitle)}K線操控">
      <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
      <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
      <button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib&&fibAvailable}" ${fibAvailable?'':'disabled title="完整週期或有效波段不足"'}>費波${fibAvailable?'':'待核'}</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps&&periodMode==='day'}" ${periodMode==='day'?'':'disabled title="缺口僅按日K交易日核對"'}>缺口</button>
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點K棒</div>
-   <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
+   <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${esc(indexTitle)}K線">${svg}</div>
    </div></div>${otc?'':''}
    
    <div class="r171-tip">${shown.length}根｜${asOf.date}｜${verifiedVolume?'量':'量待核對'}</div>
@@ -6561,7 +6563,7 @@ const R168HomeIndex=(()=>{
     const values=[['開',b.open],['高',b.high],['低',b.low],['收',b.close],['量',b.volume]];
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
-    if(periodMode==='day')inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position));
+    if(periodMode==='day')inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position,asset?'元':'點'));
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
     handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
@@ -6612,15 +6614,17 @@ const R168HomeIndex=(()=>{
   node.querySelector('.r168-range').addEventListener('click',e=>{const b=e.target.closest('[data-r168-days]');if(!b)return;currentDays=Number(b.dataset.r168Days);chartEnd=null;selectedDate=null;node.querySelectorAll('[data-r168-days]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.r168Days)===currentDays)));render();});
   return node;
  }
- let indexContext=null,openRequest=0;
- function open(stock=null){
+ let indexContext=null,assetContext=null,openRequest=0;
+ function open(stock=null,asset=null){
+  assetContext=asset;
   indexContext=stock?.market==='上櫃'?stock:null;
   periodMode="day";chartEnd=null;selectedDate=null;currentDays=20;previousFocus=document.activeElement;
   const node=overlay();node.hidden=false;
   const request=++openRequest, otc=indexContext?.market==='上櫃';
-  const ready=otc?R322OtcDaily.getLatest():R166IndexDaily.getLatest();
+  const ready=asset?asset.bars:otc?R322OtcDaily.getLatest():R166IndexDaily.getLatest();
   const result=node.querySelector('#r168-index-content');
-  const header=node.querySelector('.r168-head strong');header.textContent=(otc?'櫃買指數':'加權指數')+'｜日 K 圖';
+  const header=node.querySelector('.r168-head strong');header.textContent=(asset?asset.code+' '+(asset.name||''):otc?'櫃買指數':'加權指數')+'｜日 K 圖';
+  if(asset){render();node.querySelector('.r168-close:not([data-r308-full])').focus();return;}
   const finish=()=>{if(request===openRequest&&!node.hidden)render();};
   // Start network before rendering any empty-data state; never let a render error prevent loading.
   const pending=Promise.resolve().then(()=>otc?R322OtcDaily.ensure(!ready):ready?R166IndexDaily.ensure():R166IndexDaily.retry());
@@ -6633,7 +6637,7 @@ const R168HomeIndex=(()=>{
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('r168-index-modal')&&!document.getElementById('r168-index-modal').hidden){close();e.stopPropagation();}},true);
  }
  if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();}
- return Object.freeze({bind,open,close,render});
+ return Object.freeze({bind,open,close,render,openAsset:c=>open(null,c)});
 })();
 globalThis.ChaopanHomeIndexR168=R168HomeIndex;
 
@@ -7631,7 +7635,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R335-20261210-index-view';
+ const BUILD_ID='R336-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
