@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R356-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R357-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4401,6 +4401,68 @@ function r305Marker(s){
  if(s.phase.includes('腳候選'))return s.foot>=1&&s.foot<=4?'F'+s.foot:'④';
  return ({'下跌預警':'②','止跌初步確認':'⑤','止跌失敗':'失','止跌後轉弱':'弱','止跌後短期回測':'測','回復觀察':'⑥','反彈轉弱／防再破底':'⑦'})[s.phase]||'';
 }
+// R357: read-only candle/crossover follow-up, only observations available at each close.
+function r357CandleAudit(raw,sessions=[]){
+ const out=new Map(),idx=new Map((sessions||[]).map((d,i)=>[d,i]));let seg=[];
+ const flush=()=>{
+  if(seg.length<35){seg=[];return;}
+  const a=seg,s=r200Series(a,a.at(-1)[0],a.at(-1)[4]);if(!s){seg=[];return;}
+  const div=r276Divergence(a),track={K:null,M:null};
+  for(let i=34;i<a.length;i++){
+   const [date,o,h,l,c,v]=a[i],p=a[i-1],t=s[i],prev=s[i-1];
+   const w=a.slice(i-20,i),ma=n=>a.slice(i-n+1,i+1).reduce((z,b)=>z+b[4],0)/n;
+   const high=Math.max(...w.map(b=>b[2])),low=Math.min(...w.map(b=>b[3]));
+   const atr=a.slice(i-13,i+1).reduce((z,b,j)=>{const pc=a[i-14+j][4];return z+Math.max(b[2]-b[3],Math.abs(b[2]-pc),Math.abs(b[3]-pc));},0)/14;
+   const volOK=[v,...w.map(b=>b[5])].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0),vr=volOK?v/(w.reduce((z,b)=>z+b[5],0)/20):null;
+   const upper=h-Math.max(o,c),lower=Math.min(o,c)-l,range=h-l,body=Math.abs(c-o),flags=[],marks=[],follow=[];
+   const add=(t,c)=>marks.push({t,c});const warn='#b58926',bear='#16876d',bull='#c74252';
+   const nearHigh=h>=high-.5*atr,nearLow=l<=low+.5*atr;
+   if(nearHigh&&range>=.75*atr&&upper>=.45*range){flags.push('高檔長上影');add('高檔上影',warn);}
+   if(nearLow&&range>=.75*atr&&lower>=.45*range){flags.push('低檔長下影');add('低檔下影',warn);}
+   if(h>high&&c<high){flags.push('突破20根前高未收穩');add('突破未穩',warn);}
+   if(l<low&&c>low){flags.push('跌破20根前低後收回');add('破低收回',warn);}
+   if(vr!==null&&vr>=1.5&&range>=.75*atr&&body<=.30*range&&nearHigh){flags.push('高檔放量滯漲');add('量價警',warn);}
+   if(c<o&&body>=1.5*atr){flags.push('長黑實體');add('長黑',bear);}
+   if(c>o&&body>=1.5*atr){flags.push('長紅實體');add('長紅',bull);}
+   if(div[i]?.bear.length)flags.push('已確認頂背離 '+div[i].bear.join('/'));
+   if(div[i]?.bull.length)flags.push('已確認底背離 '+div[i].bull.join('/'));
+   for(const [k,x,y] of [['K',prev.k-prev.d,t.k-t.d],['M',prev.dif-prev.dea,t.dif-t.dea]]){
+    const cross=r200CrossState(x,y),dir=cross==='黃金交叉'?1:cross==='死亡交叉'?-1:0;
+    if(dir){
+     const old=track[k];if(old&&old.dir!==dir&&i-old.i+1<=5){const lost=old.dir>0?c<old.low:c>old.high;add(k+(old.dir>0?'金叉':'死叉')+(lost?'失守':'反轉'),lost?(old.dir>0?bear:bull):warn);follow.push({...old,age:i-old.i+1,status:lost?'交叉防守失守':'反向交叉，原追蹤結束'});}
+     const risk=dir>0?[nearHigh?'近20根高點':null,t.k>=80?'KD高檔':null,c<ma(20)?'收盤低於MA20':null,ma(5)<ma(20)?'MA5低於MA20':null,k==='M'&&t.dif<0?'MACD零軸下':null,div[i]?.bear.length?'頂背離':null,nearHigh&&upper>=.45*range&&range>0?'上影壓力':null,vr!==null&&c>p[4]&&vr<.7?'上漲量縮':null]:[nearLow?'近20根低點':null,t.k<=20?'KD低檔':null,c>ma(20)?'收盤高於MA20':null,ma(5)>ma(20)?'MA5高於MA20':null,k==='M'&&t.dif>0?'MACD零軸上':null,div[i]?.bull.length?'底背離':null,nearLow&&lower>=.45*range&&range>0?'下影支撐':null,vr!==null&&c<p[4]&&vr<.7?'下跌量縮':null];
+     track[k]={kind:k,dir,i,date,high:h,low:l,bodyHigh:Math.max(o,c),bodyLow:Math.min(o,c),risk:risk.filter(Boolean),extended:false};
+     if(track[k].risk.length>=2)add(k+(dir>0?'金叉警':'死叉警'),warn);
+     follow.push({...track[k],age:1,status:track[k].risk.length>=2?'交叉警戒':'交叉觀察'});continue;
+    }
+    const q=track[k];if(!q)continue;const age=i-q.i+1;
+    if(age>5){track[k]=null;continue;}
+    const fail=q.dir>0?c<q.low:c>q.high;
+    const extend=q.dir>0?c>q.high:c<q.low;
+    const bodyBreak=q.dir>0?c<q.bodyLow:c>q.bodyHigh;
+    const momentum=q.dir>0?y<x:y>x;
+    const weaken=bodyBreak||(momentum&&!extend)||(!q.extended&&!extend&&age>=3);
+    let status=fail?'交叉防守失守':extend?'收盤突破確認':weaken?'交叉轉弱':'延續觀察';
+    if(fail){add(k+(q.dir>0?'金叉失守':'死叉失守'),q.dir>0?bear:bull);track[k]=null;}
+    else if(weaken&&[2,3,5].includes(age))add(k+(q.dir>0?'金叉':'死叉')+'+'+(age-1)+'警',warn);
+    q.extended=q.extended||extend;follow.push({...q,age,status});
+   }
+   // Prioritize cross failures/warnings above other candle observations.
+   marks.sort((x,y)=>(/金叉|死叉/.test(y.t)?1:0)-(/金叉|死叉/.test(x.t)?1:0));
+   out.set(date,{date,flags,marks,follow,volumeRatio:vr,calendarVerified:idx.has(date)&&idx.has(a[i-34][0])&&idx.get(date)-idx.get(a[i-34][0])===34});
+  }seg=[];
+ };
+ for(const b of raw||[]){const p=seg.at(-1);if(!Array.isArray(b)||!b.slice(1,5).every(r194ValidPrice)||b.length<5||!r211HoldingDate(b[0])||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])){flush();continue;}
+  if(p&&(b[0]<=p[0]||Date.parse(b[0])-Date.parse(p[0])>14*864e5||(idx.has(p[0])&&idx.has(b[0])&&idx.get(b[0])-idx.get(p[0])!==1)))flush();seg.push(b);
+ }flush();return out;
+}
+function r357AuditHTML(q,close,structure){
+ if(!q)return '<small>逐根警戒：至少35根有效日K</small>';
+ const fmt=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:2});
+ const parts=q.follow.map(f=>`${f.kind==='K'?'KD':'MACD'}${f.dir>0?'金叉':'死叉'} 第${f.age}根｜${f.status}｜延續須收${f.dir>0?'高於 '+fmt(f.high):'低於 '+fmt(f.low)}／失守收${f.dir>0?'低於 '+fmt(f.low):'高於 '+fmt(f.high)}${f.risk.length?'｜'+f.risk.join('、'):''}`);
+ return `<div class="r357-candle-audit" style="width:100%;color:#f1d47e;font-size:13px;line-height:1.45"><b>逐根警戒</b> ${esc([...parts,...q.flags,...(structure?.phase&&structure.phase!=='正常觀察'?[structure.phase]:[])].join('；')||'本日無新增警戒')}${q.volumeRatio===null?'｜量能不足':''}${q.calendarVerified?'':'｜交易日完整性待核'}</div>`;
+}
+
 function r307Markers(raw,date,verified=false){
  const out=new Map();const add=(d,t,c)=>{if(!out.has(d))out.set(d,[]);out.get(d).push({t,c});};
  const signals=verified?r272Drawdown(raw):r272IndexSignals(raw,date);
@@ -4412,7 +4474,18 @@ function r307Markers(raw,date,verified=false){
  if(tech)for(let i=35;i<tech.length;i++){const a=tech[i-1],b=tech[i];for(const [label,x,y] of [['K',a.k-a.d,b.k-b.d],['M',a.dif-a.dea,b.dif-b.dea]]){const t=r200CrossState(x,y);if(t==='黃金交叉'||t==='死亡交叉')add(recent[i][0],label+(t==='黃金交叉'?'黃':'死'),t==='黃金交叉'?'#c74252':'#16876d');}}
  return out;
 }
-function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'疑止跌','失':'止跌失敗','弱':'止跌轉弱','測':'短期回測','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=name(first)+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
+function r357StockMarkers(raw,date){
+ const base=r307Markers(raw,date),audit=r357CandleAudit(raw,r214Sessions?.dates||[]);
+ const phases=new Map(r272IndexSignals(raw,date).map(q=>[q.date,q.phase]));
+ for(const [d,items] of base)for(const m of items)if(m.t==='⑦')m.t=phases.get(d)?.includes('前腳失守')?'前腳失守':'反彈轉弱';
+ for(const [d,q] of audit){
+  const existing=base.get(d)||[],important=q.marks.filter(m=>/失守|反轉|突破未穩|量價警|長黑|長紅/.test(m.t)||(/叉警$/.test(m.t)&&q.follow.some(f=>f.age===1&&f.kind===m.t[0]&&f.risk.length>=3))||(/叉\+[12]警$/.test(m.t)&&q.follow.some(f=>f.kind===m.t[0]&&f.age<=3&&f.risk.length>=2)));
+  const short=m=>({...m,short:m.t.replace('金叉','金').replace('死叉','死').replace('失守','失').replace('反轉','反').replace('突破未穩','突破警')});
+  if(important.length)base.set(d,[...important.map(short),...existing,...q.marks.filter(m=>!important.includes(m))]);
+ }
+ return base;
+}
+function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'疑止跌','失':'止跌失敗','弱':'止跌轉弱','測':'短期回測','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=(first.short||name(first))+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
 function r305ResearchChart(raw,signals){
  const byDate=new Map(signals.map(s=>[s.date,s]));
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
@@ -6601,7 +6674,7 @@ const R168HomeIndex=(()=>{
 #r168-index-modal.r172-expanded .r313-controls .r168-range{position:static;flex:none;gap:2px}
 #r168-index-modal.r172-expanded .r313-controls button{font-size:10px;padding:2px 4px;white-space:nowrap;min-width:0}
 #r168-index-modal.r172-expanded .r168-head strong{font-size:12px;white-space:nowrap;margin-right:0}
-#r168-index-modal.r172-expanded .r171-inspector{max-height:36px;overflow:auto}
+#r168-index-modal.r172-expanded .r171-inspector{max-height:62px;overflow:auto}
 }
 `;document.head.appendChild(style);
  }
@@ -6652,7 +6725,9 @@ const R168HomeIndex=(()=>{
   // IndexMode disables individual-stock risk stars and defense labels.
   const historyMatrix=history.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume??0]);
 
-  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,etfMode:asset?.assetType==='ETF',priceAdjustment:!!asset?.possiblePriceAdjustment,noVolume:!verifiedVolume,researchOverlay:true,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const svg=makeChart(historyMatrix,null,visibleCount,[],[],null,asOf.date,{indexMode:true,etfMode:asset?.assetType==='ETF',priceAdjustment:!!asset?.possiblePriceAdjustment,noVolume:!verifiedVolume,researchOverlay:true,stockCandleAudit:!!asset&&asset.assetType!=='ETF'&&periodMode==='day'&&!adjusted?.reason,compactFib:true,markerScale:wide?1.25:Math.min(.85,Math.max(.48,(chartWidth-89)/visibleCount/13)),chartWidth,chartHeight,periodMode,periodRows:periodRows?.slice(0,end)});
+  const candleAudit=asset&&asset.assetType!=='ETF'&&periodMode==='day'&&!adjusted?.reason?r357CandleAudit(bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume]),r214Sessions?.dates||[]):null;
+  const stockStructure=candleAudit?new Map(r272IndexSignals(historyMatrix,asOf.date).map(q=>[q.date,q])):null;
   const fibAvailable=svg.includes('class="chaopan-fib-layer"');
   const latestSelectedMA=[5,10,20].map(n=>maAt(end-1,n));
   const dateMatch=!state?.payload?.asOf||realLast.date===state.payload.asOf;
@@ -6692,6 +6767,7 @@ const R168HomeIndex=(()=>{
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
     if(asset)inspector.insertAdjacentHTML('beforeend','<small>'+esc(adjustmentLabel)+'</small>');
+    if(candleAudit)inspector.insertAdjacentHTML('beforeend',r357AuditHTML(candleAudit.get(b.date),b.close,stockStructure?.get(b.date)));
     if(periodMode==='day'&&!adjusted?.reason)inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position,asset?'元':'點',asset?.assetType==='ETF'));
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
     handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
@@ -7172,7 +7248,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   const defenseMarkers=new Map(historicalDefense.filter(e=>e.index>=visibleStartIndex).map(e=>[e.index-visibleStartIndex,e]));
   data.forEach((b,i)=>{const x=P+step*(i+.5),[date,o,h,l,c,v]=[b[0],Number(b[1]),Number(b[2]),Number(b[3]),Number(b[4]),Number(b[5])];const color=c>=o?'#ff777f':'#3bd1b4';let yo=py(o),yc=py(c),yh=py(h),yl=py(l);svg+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yh.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${color}" stroke-width="1.1"/><rect x="${(x-barW/2).toFixed(1)}" y="${Math.min(yo,yc).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.6,Math.abs(yo-yc)).toFixed(1)}" fill="${color}" rx=".5"/>${noVolume?'':`<rect x="${(x-barW/2).toFixed(1)}" y="${(volTop+volHeight*(1-v/maxV)).toFixed(1)}" width="${barW.toFixed(1)}" height="${(volHeight*v/maxV).toFixed(1)}" fill="${color}" opacity=".7"/>`}`;const warning=defenseMarkers.get(i);if(warning){const colors={zero:'#94a3b8',first:'#f59e0b',second:'#ef4444'},numbers={zero:'0',first:'1',second:'2'};const markY=Math.max(top+10,py(h)-13);svg+=`<circle cx="${x.toFixed(1)}" cy="${markY.toFixed(1)}" r="8" fill="${colors[warning.stage]}" stroke="#0d1a29" stroke-width="1"/><text x="${x.toFixed(1)}" y="${(markY+3.6).toFixed(1)}" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">${numbers[warning.stage]}</text>`;}if(i===0||i===Math.floor(data.length/2)||i===data.length-1){svg+=`<text x="${x.toFixed(1)}" y="${H-6}" text-anchor="${i===0?'start':i===data.length-1?'end':'middle'}" font-size="12" fill="#91aabd">${esc(opts.periodMode&&opts.periodMode!=="day"?date.slice(0,7):date.slice(5))}</text>`}});
   const chartReview=opts?.priceAdjustment?'價格調整待核對，費波那契／缺口暫不認證':!fibReady?'費波那契資料待核對（缺口另按各自交易日審查）':'';
-  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);svg+=r307MarkerSvg(items,x,y,b[0],opts.markerScale??(opts.compactFib?1.25:Math.min(1,Math.max(.45,step/25))));}});}
+  if(opts.researchOverlay){let marks;if(opts.periodMode&&opts.periodMode!=='day'){marks=new Map();let segment=[];const flush=()=>{if(segment.length)for(const [d,m] of r307Markers(segment,segment.at(-1)[0],true))marks.set(d,m);segment=[];};for(let i=0;i<all.length;i++){if(opts.periodRows?.[i]?.status==='已核對')segment.push(all[i]);else flush();}flush();}else marks=opts.stockCandleAudit?r357StockMarkers(all,asOf):r307Markers(all,asOf);data.forEach((b,i)=>{const x=P+step*(i+.5),items=marks.get(b[0]);if(items?.length){const y=Math.max(top+9,py(b[2])-12);const scale=opts.markerScale??(opts.compactFib?1.25:Math.min(1,Math.max(.45,step/25)));if(opts.stockCandleAudit&&step<24){svg+=`<circle cx="${x}" cy="${y}" r="${Math.max(2,3*scale)}" fill="${items[0].c}"><title>${esc(b[0]+' '+items.map(m=>m.t).join('／'))}</title></circle>`;}else svg+=r307MarkerSvg(items,x,y,b[0],scale);}});}
   return svg+'</svg>'+(!opts.compactFib&&chartReview?`<div role="status" class="range-status">${esc(chartReview)}</div>`:'');
 }
 // V2.2 swipe fix: listen on the whole detail sheet, not only its tiny top navigator.
@@ -7768,7 +7844,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R356-20261210-index-view';
+ const BUILD_ID='R357-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
