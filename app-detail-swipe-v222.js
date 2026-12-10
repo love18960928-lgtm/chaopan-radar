@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R331-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R333-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3404,6 +3404,25 @@ function r200Series(bars,date,close){
  if(!r194ValidPrice(close)||Math.abs(out.at(-1).close-close)>.001)return null;
  return out;
 }
+// R333: selected-day-only conditional next-session thresholds; no future bars.
+function r332Rebound(bars,position){
+ const a=bars.slice(0,position+1),b=a.at(-1);if(!b||a.length<20)return null;
+ const ma=n=>a.slice(-(n-1)).reduce((sum,x)=>sum+x.close,0)/(n-1);
+ const m5=ma(5),m10=ma(10),m20=ma(20);
+ const atr=a.slice(-14).reduce((sum,x,i)=>{const prev=a[a.length-15+i].close;return sum+Math.max(x.high-x.low,Math.abs(x.high-prev),Math.abs(x.low-prev));},0)/14;
+ const initial=Math.max(b.close+.01,Math.min(b.high,b.close+.5*atr));
+ const strong=Math.max(initial,Math.min(Math.max(b.high,m5),b.close+atr));
+ const structure=Math.max(strong,m10,m20,Math.max(...a.slice(-20).map(x=>x.high)));
+ const raw=a.map(x=>[x.date,x.open,x.high,x.low,x.close]);
+ const series=r200Series(raw,b.date,b.close),s=series?.at(-1),w=a.slice(-8),lo=Math.min(...w.map(x=>x.low)),hi=Math.max(...w.map(x=>x.high));
+ const kd=s?r200KDScenario(s,lo,hi):null,macd=s?r200MacdTrigger(s):null;
+ return {close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd};
+}
+function r332ReboundHTML(bars,position){
+ const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根歷史日K</small>';
+ const line=(label,v,color)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const p=Math.ceil(v*100-1e-8)/100,d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}點／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
+ return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0')}${line('KD雙線交會估計',r.kd,'#ffd36e')}${line('MACD柱零軸',r.macd,'#ffd36e')}<small style="width:100%">ATR短線情境，非反轉確認；KD假設隔日高低未擴張；量價另核。</small></div>`;
+}
 function r200CrossState(prev,now){const sign=v=>Math.abs(v)<1e-8?0:Math.sign(v);const a=sign(prev),b=sign(now);return b>0&&a<=0?'黃金交叉':b<0&&a>=0?'死亡交叉':b>0?'多方持續':b<0?'空方持續':'雙線重合';}
 function r200KDScenario(s,lo,hi){
  const target=3*s.d-2*s.k;
@@ -6535,6 +6554,7 @@ const R168HomeIndex=(()=>{
     const values=[['開',b.open],['高',b.high],['低',b.low],['收',b.close],['量',b.volume]];
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
+    if(periodMode==='day')inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position));
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
     handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
@@ -7604,7 +7624,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R331-20261210-index-view';
+ const BUILD_ID='R333-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
