@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R322-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R326-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6227,7 +6227,7 @@ const R166IndexDaily=(()=>{
 globalThis.ChaopanIndexDailyR166=R166IndexDaily;
 
 const R322OtcDaily=(()=>{
- let snapshot=null,promise=null,lastAttempt=0;
+ let snapshot=null,promise=null,lastAttempt=0,diagnostic="尚未讀取";
  const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
  const n=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
  function normalize(raw){
@@ -6247,8 +6247,9 @@ const R322OtcDaily=(()=>{
  function install(raw){const x=normalize(raw);if(!x||snapshot&&x.asOf<snapshot.asOf)return false;snapshot=x;return true;}
  function get(date){const i=snapshot?.bars.findIndex(b=>b[0]===date)??-1;return i>=19?snapshot.bars.slice(0,i+1):null;}
  function getLatest(){return snapshot?.bars||null;}
- function ensure(force=false){if(promise)return promise;if(!force&&Date.now()-lastAttempt<60000)return Promise.resolve();if(typeof window==='undefined'||window.__RADAR_PREVIEW__)return Promise.resolve();lastAttempt=Date.now();promise=(async()=>{for(const url of ['./data/otc-daily.json','https://raw.githubusercontent.com/love18960928-lgtm/chaopan-radar/main/data/otc-daily.json']){try{const r=await fetch(url+'?rev='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(r.ok&&install(await r.json())){if(state.detail?.market==='上櫃'&&typeof renderDetail==='function')renderDetail();break;}}catch(e){}}})().finally(()=>{promise=null;});return promise;}
- return {normalize,install,get,getLatest,ensure};
+ function ensure(force=false){if(promise)return promise;if(!force&&snapshot&&Date.now()-lastAttempt<60000)return Promise.resolve();if(typeof window==='undefined'||window.__RADAR_PREVIEW__)return Promise.resolve();lastAttempt=Date.now();diagnostic='讀取中';promise=(async()=>{const errors=[];for(const url of ['./data/otc-daily.json','https://raw.githubusercontent.com/love18960928-lgtm/chaopan-radar/main/data/otc-daily.json']){try{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);let r,raw;try{r=await fetch(url+'?rev='+Date.now(),{cache:'no-store',signal:controller.signal});if(!r.ok)throw Error('HTTP '+r.status);raw=await r.json();}finally{clearTimeout(timer);}if(!install(raw))throw Error('資料驗證未通過，原始根數 '+(raw?.bars?.length??0));diagnostic='已讀取 '+snapshot.bars.length+' 根｜'+snapshot.asOf;return;}catch(e){errors.push(String(e.message||e));}}diagnostic=errors.join('；');})().finally(()=>{promise=null;});return promise;}
+ function status(){return diagnostic;}
+ return {normalize,install,get,getLatest,ensure,status};
 })();
 /* R162: synchronized market/stock comparison. Official same-day EOD only.
    This module never fabricates an index candle or treats one-day index changes
@@ -6471,7 +6472,7 @@ const R168HomeIndex=(()=>{
   const indexTitle=otc?'櫃買指數':'加權指數';
   const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜日 K 圖';
   if(!status.ok||!bars||bars.length<20||bars.some(x=>!x.candle)){
-   if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數完整開高低收待入庫（至少20根）；不以加權指數代替。<button class="r168-retry">重新讀取</button></div>';result.querySelector('button').onclick=()=>R322OtcDaily.ensure(true).then(render);return;}
+   if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數完整開高低收待入庫（至少20根）；不以加權指數代替。<small class="r326-otc-status"></small><button class="r168-retry">重新讀取</button></div>';result.querySelector('.r326-otc-status').textContent='｜'+R322OtcDaily.status();result.querySelector('button').onclick=()=>{result.querySelector('.r326-otc-status').textContent='｜讀取中';R322OtcDaily.ensure(true).then(render);};return;}
    result.innerHTML=`<div class="r168-error" role="status"><b>加權指數歷史日K尚未入庫</b><br><small>需要 data/taiex-daily.json 的完整開高低收；不能使用推測K棒。</small><br><small>請執行 GitHub Actions 的 Official TAIEX daily K history。</small><br><small>${String(status.reason||'').replace(/[<>]/g,'')}</small><br><button type="button" class="r168-retry" style="margin-top:12px;background:#3ed6bf;border:0;border-radius:9px;padding:8px 14px;color:#063441;font-weight:800">重新讀取指數資料</button></div>`;
    result.querySelector('.r168-retry')?.addEventListener('click',()=>{result.textContent='重新讀取官方指數資料…';Promise.resolve(R166IndexDaily.retry()).then(render).catch(render)});
    return;
@@ -7595,7 +7596,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R322-20261210-index-view';
+ const BUILD_ID='R326-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;

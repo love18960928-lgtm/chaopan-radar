@@ -1,8 +1,8 @@
 'use strict';
 // V3.1.1-r44-index-regime-20261020 network-first shell: network-first app shell; preserve existing EOD snapshot cache.
 // This helps recover from older cache-first service workers after a successful GitHub Pages deploy.
-const STATIC = 'chaopan-static-r322-20261210-index-view';
-const CORE = ["./index.html", "./phase-regime-v307.js?v=20261016-v307", "./rank-lenses-v308.js?v=20261016-v308", "./institutional-amount-v312.js?v=20261019-r19", "./radar-extras-v311.js?v=20261018-v311-r15", "./trade-desk-v310.js?v=20261018-v311-r15", "./trade-guidance-v311.js?v=20261018-v311-r15", "./market-intel-v311.js?v=r322-20261210-index-view", "./stock-stage-v318.js?v=20261019-r31-trend-watch", "./maintrend_strategy_v320.js?v=20261019-r20", "./sector-stage-v325.js?v=20261027-combined-guard2", "./battle-six-v138.js?v=r45-trade-guard-20261107", "./portfolio-manager-v140.js?v=r44-1-import-date-audit", "./tomorrow-radar-v110.js?v=20261020-r42-liquidity-risk", "./investor-desk-v100.js?v=20261020-r44-5-investor", "./market-regime-v100.js?v=20261020-r44-4-market-compare", "./app-detail-swipe-v222.js?v=r322-20261210-index-view", "./app.css?v=20261031-remove-three-low", "./mobile-overflow-fix.css?v=20261024-1", "./manifest.webmanifest", "./assets/icon-192.png"];
+const STATIC = 'chaopan-static-r326-20261210-index-view';
+const CORE = ["./index.html", "./phase-regime-v307.js?v=20261016-v307", "./rank-lenses-v308.js?v=20261016-v308", "./institutional-amount-v312.js?v=20261019-r19", "./radar-extras-v311.js?v=20261018-v311-r15", "./trade-desk-v310.js?v=20261018-v311-r15", "./trade-guidance-v311.js?v=20261018-v311-r15", "./market-intel-v311.js?v=r326-20261210-index-view", "./stock-stage-v318.js?v=20261019-r31-trend-watch", "./maintrend_strategy_v320.js?v=20261019-r20", "./sector-stage-v325.js?v=20261027-combined-guard2", "./battle-six-v138.js?v=r45-trade-guard-20261107", "./portfolio-manager-v140.js?v=r44-1-import-date-audit", "./tomorrow-radar-v110.js?v=20261020-r42-liquidity-risk", "./investor-desk-v100.js?v=20261020-r44-5-investor", "./market-regime-v100.js?v=20261020-r44-4-market-compare", "./app-detail-swipe-v222.js?v=r326-20261210-index-view", "./app.css?v=20261031-remove-three-low", "./mobile-overflow-fix.css?v=20261024-1", "./manifest.webmanifest", "./assets/icon-192.png"];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isEod = /\/data\/(radar|universe|market-intel|index-history|taiex-daily|etf-daily|etf-watchlist)\.json$/.test(url.pathname) || /\/data\/stock-lookup\/(index|[0-9])\.json$/.test(url.pathname) || /\/data\/stock-history\/(?:twse|tpex)-[0-9A-Z]{2,10}\.json$/.test(url.pathname);
+  const isEod = /\/data\/(radar|universe|market-intel|index-history|taiex-daily|otc-daily|etf-daily|etf-watchlist)\.json$/.test(url.pathname) || /\/data\/stock-lookup\/(index|[0-9])\.json$/.test(url.pathname) || /\/data\/stock-history\/(?:twse|tpex)-[0-9A-Z]{2,10}\.json$/.test(url.pathname);
   if (isEod) {
     // Preserve the application's existing safety policy: never silently replace
     // failed network EOD responses with an old snapshot presented as current.
