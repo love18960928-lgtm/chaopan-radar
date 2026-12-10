@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R342-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R343-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6910,9 +6910,12 @@ function r225FibAnchors(all,sessions,indexMode=false,priceAdjustment=false){
  const ready=!priceAdjustment&&!discontinuity&&fibData.length>=20&&r220ChartWindowOK(fibData,sessions,indexMode)&&extremaHigh.value>extremaLow.value&&extremaHigh.index!==extremaLow.index;
  return {ready,extremaHigh,extremaLow};
 }
-function r312PeriodFib(all,rows){
+function r312PeriodFib(all,rows,priceAdjustment=false){
+ if(priceAdjustment||!Array.isArray(rows)||rows.length!==all.length)return {ready:false,extremaHigh:{value:-Infinity,index:-1},extremaLow:{value:Infinity,index:-1}};
  const segment=[];let end=all.length-1;
- while(end>=0&&rows?.[end]?.status!=='已核對')end--;
+ // Only skip the current unfinished period; never jump across missing history.
+ if(end>=0&&rows[end].status==='截至資料日')end--;
+ if(end>=0&&rows[end].status!=='已核對')return {ready:false,extremaHigh:{value:-Infinity,index:-1},extremaLow:{value:Infinity,index:-1}};
  for(let i=end;i>=0&&segment.length<120&&rows?.[i]?.status==='已核對';i--)segment.unshift(all[i]);
  const extremaHigh=segment.reduce((a,b,i)=>+b[2]>a.value?{value:+b[2],index:i}:a,{value:-Infinity,index:-1});
  const extremaLow=segment.reduce((a,b,i)=>+b[3]<a.value?{value:+b[3],index:i}:a,{value:Infinity,index:-1});
@@ -6952,7 +6955,7 @@ function makeChart(bars,neck,days,supports=[],necklines=[],mainDefense=null,asOf
   // Anchor from the earlier extreme to the later one; never use future bars.
   const periodFib=opts.periodMode&&opts.periodMode!=='day';
   const fibInput=periodFib?all.filter((b,i)=>opts.periodRows?.[i]?.status==='已核對'):all;
-  const {ready:fibReady,extremaHigh,extremaLow}=periodFib? r312PeriodFib(all,opts.periodRows):r225FibAnchors(fibInput,r214Sessions?.dates,indexMode&&!opts?.etfMode,!!opts?.priceAdjustment);
+  const {ready:fibReady,extremaHigh,extremaLow}=periodFib? r312PeriodFib(all,opts.periodRows,!!opts.priceAdjustment):r225FibAnchors(fibInput,r214Sessions?.dates,indexMode&&!opts?.etfMode,!!opts?.priceAdjustment);
   if(fibReady){
     const up=extremaLow.index<extremaHigh.index;
     const diff=extremaHigh.value-extremaLow.value;
@@ -7651,7 +7654,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R342-20261210-index-view';
+ const BUILD_ID='R343-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
