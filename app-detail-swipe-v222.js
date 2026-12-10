@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R347-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R348-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3416,7 +3416,7 @@ function r339Context(a){
  const w=a.slice(-20),mid=w.reduce((t,b)=>t+b.close,0)/20,sd=Math.sqrt(w.reduce((t,b)=>t+(b.close-mid)**2,0)/20);
  return {pdi,mdi,adx,mid,upper:mid+2*sd,lower:mid-2*sd};
 }
-function r347Risk(a,context,macdGap){
+function r348Risk(a,context,macdGap){
  if(a.length<20)return null;
  const c=a.at(-1).close,ma=n=>a.slice(-n).reduce((t,b)=>t+b.close,0)/n;
  const score=+(c<ma(5))+(c<ma(10))+(c<ma(20))+(ma(5)<ma(10))+(c/a.at(-6).close<=.97)+(c/Math.max(...a.slice(-20).map(b=>b.close))<=.95);
@@ -3447,7 +3447,7 @@ function r332Rebound(bars,position){
  const vols=a.slice(-20).map(x=>x.volume),volumeBaseline=vols.every(v=>Number.isFinite(v)&&v>0)?vols.reduce((t,v)=>t+v,0)/20:null;
  const div=r276Divergence(raw),recent=div.slice(-5).map((x,i)=>({x,date:raw[raw.length-Math.min(5,div.length)+i][0]})).filter(z=>z.x.bull.length||z.x.bear.length);
  const context=r339Context(a);
- return {risk:r347Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
+ return {risk:r348Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
 }
 function r332ReboundHTML(bars,position,unit="點",etf=false){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
@@ -4931,23 +4931,26 @@ function r264PeriodSvg(rows,isEtf,indexMode=false,researchOverlay=false){
  if(researchOverlay){let valid=[];for(const g of rows){if(g.status!=='已核對'){valid=[];continue;}valid.push([g.dates.at(-1),g.o,g.h,g.l,g.c,g.v]);}const marks=valid.length?r307Markers(valid,valid.at(-1)[0],true):new Map();let last=-Infinity;data.forEach((g,i)=>{const d=g.dates.at(-1),x=L+step*(i+.5),items=marks.get(d);if(items?.length&&x-last>=19){s+=r307MarkerSvg(items,x,Math.max(7,dy(g.h)-8),d,.75);last=x;}});}
  s+=`<text x="${L}" y="177" font-size="9" fill="#a7c0cc">${esc(data[0].key)}</text><text x="${W-R}" y="177" text-anchor="end" font-size="9" fill="#a7c0cc">${esc(data.at(-1).key)}</text><text x="${W-R+4}" y="145" font-size="9" fill="#a7c0cc">${indexMode?'原始量':'量（張）'}</text></svg>`;return s;
 }
+const r348Preferences=new Map();
+function r348Key(c){return String(c.assetType||'stock')+':'+String(c.code)+':'+String(c.date);}
+function r348Adjusted(c,bars){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);return t.reason||!Array.isArray(t.bars)?{reason:t.reason||'還原資料待核對'}:t;}
 function r264BindPeriods(details,c){
  if(!details||!c||details.querySelector(':scope > .r264-periods'))return;
  const daily=[...details.children].filter(e=>e.tagName!=='SUMMARY'),dailyDisplays=daily.map(e=>e.style.display),wrap=document.createElement('div');wrap.className='r264-periods';
  wrap.style.cssText='margin:8px 0;min-width:0';
  const labels={day:'日K',week:'週K',month:'月K',quarter:'季K',year:'年K'};
- wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" class="r264-adjust" ${c.assetType==='ETF'||c.corporateActions?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':c.corporateActions?'依公司行動參考價':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
+ wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" style="appearance:auto;width:22px;height:22px;flex:none;pointer-events:auto" class="r264-adjust" ${c.assetType==='ETF'||c.corporateActions?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':c.corporateActions?'依公司行動參考價':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
  details.insertBefore(wrap,daily[0]||null);
- if(!c.indexMode){const unified=document.createElement("button");unified.type="button";unified.textContent="⛶ 統一互動K線（五週期／隔日預判）";unified.style.cssText="width:100%;padding:9px;margin:5px 0;color:#e8f4fb;background:#245b63;border:1px solid #467888;border-radius:7px";unified.onclick=()=>globalThis.ChaopanHomeIndexR168.openAsset({...c,bars:r271LongBars(c)||c.bars});wrap.prepend(unified);}if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';
+ if(!c.indexMode){const unified=document.createElement("button");unified.type="button";unified.textContent="⛶ 統一互動K線（五週期／隔日預判）";unified.style.cssText="width:100%;padding:9px;margin:5px 0;color:#e8f4fb;background:#245b63;border:1px solid #467888;border-radius:7px";unified.onclick=()=>globalThis.ChaopanHomeIndexR168.openAsset({...c,bars:r271LongBars(c)||c.bars});wrap.prepend(unified);}if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';adj.checked=!!r348Preferences.get(r348Key(c));
  const draw=()=>{const plain=mode==='day'&&!adj.checked;daily.forEach((e,i)=>{e.hidden=!plain;e.style.display=plain?dailyDisplays[i]:'none';});out.hidden=plain;if(plain)return;
-  let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);if(t.reason||t.pending||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
+  let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=r348Adjusted(c,bars);if(t.reason||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
   if(!reason&&(!Number.isFinite(Number(c.close))||!Array.isArray(bars)||!bars.length||Math.abs(Number(bars.at(-1)[4])-Number(c.close))>Math.max(1e-6,Number(c.close)*1e-8)))reason='收盤價與日K不符，暫停合成';
   const r=reason?{ok:false,reason}:r264Aggregate(bars,mode,c.date,r214Sessions?.dates);
   if(!r.ok){out.innerHTML=`<div style="color:#ead063;font-size:12px;padding:8px">${esc(r.reason)}</div>`;return;}
   const last=r.rows.at(-1),uncertain=r.rows.filter(x=>x.status!=='已核對').length,fmt=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:3});
   out.innerHTML=`<div style="font-size:12px;color:#a7c0cc;margin:6px 0">${labels[mode]}｜${adj.checked?'已知公司行動還原':'原始成交價'}｜${r.rows.length} 根（圖最多60根）</div>${r264PeriodSvg(r.rows,c.assetType==='ETF',c.indexMode,c.researchOverlay)}<div style="border:1px solid #396779;border-radius:7px;padding:7px;font-size:12px;color:#dbeaf0"><b>${esc(last.key)}｜${esc(last.status)}</b><div>開 ${fmt(last.o)}　高 ${fmt(last.h)}<br>低 ${fmt(last.l)}　收 ${fmt(last.c)}<br>量 ${fmt(last.v/(c.assetType==='ETF'?1000:1))} ${c.indexMode?'原始量':'張'}｜${last.dates.length} 日</div></div><small style="display:block;color:#ead063;margin-top:6px">${uncertain?'黃點：區間未完整／日曆缺漏或未覆蓋；共 '+uncertain+' 根。':''}${r.missingSessions.length?'區間缺少 '+r.missingSessions.length+' 個交易日日K；可能停牌或資料缺漏。':''}${r.rows.length<2?'歷史期數不足，不判斷長期趨勢。':''}截至 ${esc(c.date)}，僅供週期走勢研究，不改隔日判斷。</small>`;
  };
- wrap.querySelectorAll('[data-r264-period]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.r264Period;wrap.querySelectorAll('[data-r264-period]').forEach(x=>{x.setAttribute('aria-pressed',String(x===b));x.style.background=x===b?'#245b63':'#0d2837';});draw();}));adj.addEventListener('change',draw);details.addEventListener('r271-history-ready',draw);
+ wrap.querySelectorAll('[data-r264-period]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.r264Period;wrap.querySelectorAll('[data-r264-period]').forEach(x=>{x.setAttribute('aria-pressed',String(x===b));x.style.background=x===b?'#245b63':'#0d2837';});draw();}));adj.addEventListener('change',()=>{r348Preferences.set(r348Key(c),adj.checked);draw();});details.addEventListener('r348-adjust',()=>{adj.checked=!!r348Preferences.get(r348Key(c));draw();});details.addEventListener('r271-history-ready',draw);draw();
 }
 
 function arrangeR41Detail(c){
@@ -6521,7 +6524,9 @@ const R168HomeIndex=(()=>{
  }
  function render(){
   const result=document.querySelector('#r168-index-content');if(!result)return;
-  const asset=assetContext, otc=!asset&&indexContext?.market==='上櫃', raw=asset?asset.bars:otc?(R322OtcDaily.getLatest()||r201Benchmark(indexContext,true)):R166IndexDaily.getLatest(),status=asset?{ok:!!raw}:otc?{ok:!!raw,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
+  const asset=assetContext, otc=!asset&&indexContext?.market==='上櫃', original=asset?asset.bars:otc?(R322OtcDaily.getLatest()||r201Benchmark(indexContext,true)):R166IndexDaily.getLatest(),status=asset?{ok:!!original}:otc?{ok:!!original,reason:'同日官方櫃買完整日K待核對'}:R166IndexDaily.status();
+  const adjustedRequested=!!asset&&!!r348Preferences.get(r348Key(asset)),adjusted=adjustedRequested?r348Adjusted(asset,original):null;
+  const raw=adjusted?.bars||original,adjustmentLabel=adjustedRequested?(adjusted?.reason?'還原未完成：'+adjusted.reason:'已知權息還原（'+adjusted.adjusted+'次）'):'原始成交價';
   let bars=raw&&R162Compare.readSeries(raw);
   const indexTitle=asset?String(asset.code)+' '+String(asset.name||''):otc?'櫃買指數':'加權指數';
   const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜日 K 圖';
@@ -6563,8 +6568,8 @@ const R168HomeIndex=(()=>{
    <div class="r171-toolbar">${Object.entries(periodLabels).map(([k,v])=>`<button data-r308-period="${k}" aria-pressed="${k===periodMode}">${v}</button>`).join('')}</div><div class="r278-index-period-host"><div class="r278-index-daily"><div class="r171-toolbar" role="group" aria-label="${esc(indexTitle)}K線操控">
      <button type="button" data-r171-pan="back" ${end<=earliest?'disabled':''}>◀ 前段</button><button type="button" data-r171-pan="next" ${end>=bars.length?'disabled':''}>後段 ▶</button>
      <button type="button" data-r171-zoom="in" aria-label="放大K線">＋</button><button type="button" data-r171-zoom="out" aria-label="縮小K線">－</button>
-     <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'↩ 還原':'⛶ 圖框放大'}</button>
-     <button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib&&fibAvailable}" ${fibAvailable?'':'disabled title="完整週期或有效波段不足"'}>費波${fibAvailable?'':'待核'}</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps&&periodMode==='day'}" ${periodMode==='day'?'':'disabled title="缺口僅按日K交易日核對"'}>缺口</button>
+     <button type="button" data-r171-full="1" aria-pressed="${zoomed}">${zoomed?'退出全屏':'⛶ 圖框放大'}</button>
+     ${asset?`<button type="button" data-r348-adjust aria-pressed="${adjustedRequested}" title="${esc(adjustmentLabel)}">${adjustedRequested?'原價':'權息還原'}</button>`:''}<button type="button" data-r320-latest="1">最新</button><button type="button" data-r171-toggle="fib" aria-pressed="${showFib&&fibAvailable}" ${fibAvailable?'':'disabled title="完整週期或有效波段不足"'}>費波${fibAvailable?'':'待核'}</button><button type="button" data-r171-toggle="range" aria-pressed="${showRange}">盤整</button><button type="button" data-r171-toggle="gaps" aria-pressed="${showGaps&&periodMode==='day'}" ${periodMode==='day'?'':'disabled title="缺口僅按日K交易日核對"'}>缺口</button>
    </div>
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點K棒</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${esc(indexTitle)}K線">${svg}</div>
@@ -6574,6 +6579,7 @@ const R168HomeIndex=(()=>{
    <div class="r168-ma"><span style="color:#ffd36e">MA5 ${latestSelectedMA[0]===null?'—':fmt(latestSelectedMA[0])}</span><span style="color:#8dafff">MA10 ${latestSelectedMA[1]===null?'—':fmt(latestSelectedMA[1])}</span><span style="color:#eaa8ec">MA20 ${latestSelectedMA[2]===null?'—':fmt(latestSelectedMA[2])}</span></div>
    <div class="r171-chart-legend"><span style="color:#ff777f">■ 上漲</span><span style="color:#3bd1b4">■ 下跌</span><span style="color:#ffd36e">━ MA5</span><span style="color:#8dafff">━ MA10</span><span style="color:#eaa8ec">━ MA20</span></div>
    <div class="r168-foot">收盤歷史資料，非即時報價；不將指數技術圖誤判為個股減碼或突破星號。</div></div>`;
+  result.querySelector('[data-r348-adjust]')?.addEventListener('click',()=>{r348Preferences.set(r348Key(asset),!adjustedRequested);document.querySelectorAll('.r176-full-chart').forEach(d=>d.dispatchEvent(new Event('r348-adjust')));render();});
   result.querySelectorAll('[data-r308-period]').forEach(b=>b.onclick=()=>{periodMode=b.dataset.r308Period;chartEnd=null;selectedDate=null;render();});
   document.querySelectorAll('[data-r168-days]').forEach(b=>{b.textContent=b.dataset.r168Days+(periodMode==='day'?'日':'根');b.setAttribute('aria-pressed',String(Number(b.dataset.r168Days)===currentDays));});
   const viewport=result.querySelector('[data-r171-viewport]'),canvas=viewport?.querySelector('svg'),inspector=result.querySelector('[data-r171-inspector]');
@@ -6590,7 +6596,8 @@ const R168HomeIndex=(()=>{
     const values=[['開',b.open],['高',b.high],['低',b.low],['收',b.close],['量',b.volume]];
     inspector.innerHTML=`<b>${b.date}｜歷史${periodLabels[periodMode]}${periodRows?'｜'+esc(periodRows[position].status):''}</b><div style="display:flex;gap:3px 12px;flex-wrap:wrap">${values.map(([k,v])=>`<span>${k} ${v===null?'資料待補':fmt(v)}</span>`).join('')}<span style="color:${change===null?'#ddd':change>=0?'#ff888c':'#48d2a0'}">${change===null?'':`漲跌 ${change>0?'+':''}${change.toFixed(2)}%`}</span></div><small>MA5 ${maAt(position,5)===null?'—':fmt(maAt(position,5))} ／ MA10 ${maAt(position,10)===null?'—':fmt(maAt(position,10))} ／ MA20 ${maAt(position,20)===null?'—':fmt(maAt(position,20))}</small>`;
     const maArrow=n=>{const a=maAt(position,n),p=maAt(position-1,n);return a===null||p===null?'—':a>p?'↑':a<p?'↓':'→';};inspector.insertAdjacentHTML('beforeend',`<small>${[5,10,20].map(n=>`<span style="color:${maArrow(n)==='↑'?'#ff888c':maArrow(n)==='↓'?'#48d2a0':'#b9d0dc'}">${n}${maArrow(n)}</span>`).join(' ／ ')}</small>`);
-    if(periodMode==='day')inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position,asset?'元':'點',asset?.assetType==='ETF'));
+    if(asset)inspector.insertAdjacentHTML('beforeend','<small>'+esc(adjustmentLabel)+'</small>');
+    if(periodMode==='day'&&!adjusted?.reason)inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position,asset?'元':'點',asset?.assetType==='ETF'));
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
     handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
    };
@@ -7665,7 +7672,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R347-20261210-index-view';
+ const BUILD_ID='R348-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
