@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R344-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R345-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3416,7 +3416,7 @@ function r339Context(a){
  const w=a.slice(-20),mid=w.reduce((t,b)=>t+b.close,0)/20,sd=Math.sqrt(w.reduce((t,b)=>t+(b.close-mid)**2,0)/20);
  return {pdi,mdi,adx,mid,upper:mid+2*sd,lower:mid-2*sd};
 }
-function r344Risk(a,context,macdGap){
+function r345Risk(a,context,macdGap){
  if(a.length<20)return null;
  const c=a.at(-1).close,ma=n=>a.slice(-n).reduce((t,b)=>t+b.close,0)/n;
  const score=+(c<ma(5))+(c<ma(10))+(c<ma(20))+(ma(5)<ma(10))+(c/a.at(-6).close<=.97)+(c/Math.max(...a.slice(-20).map(b=>b.close))<=.95);
@@ -3447,7 +3447,7 @@ function r332Rebound(bars,position){
  const vols=a.slice(-20).map(x=>x.volume),volumeBaseline=vols.every(v=>Number.isFinite(v)&&v>0)?vols.reduce((t,v)=>t+v,0)/20:null;
  const div=r276Divergence(raw),recent=div.slice(-5).map((x,i)=>({x,date:raw[raw.length-Math.min(5,div.length)+i][0]})).filter(z=>z.x.bull.length||z.x.bear.length);
  const context=r339Context(a);
- return {risk:r344Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
+ return {risk:r345Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
 }
 function r332ReboundHTML(bars,position,unit="點",etf=false){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
@@ -4321,6 +4321,7 @@ function r272Drawdown(bars){
    }
    if(active&&!event&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
   }
+  if(!active){confirmDate=null;confirmIndex=null;confirmLow=null;}
   out.push({date,phase,event,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,confirmDate,confirmLow,followDays:confirmIndex===null?null:i-confirmIndex,dd,day,ma5:m5,ma10:m10,ma20:m20});
  }
  return out;
@@ -7663,7 +7664,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R344-20261210-index-view';
+ const BUILD_ID='R345-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
