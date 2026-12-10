@@ -625,6 +625,27 @@ def institutional_history(out, old):
     return {day:hist[day] for day in sorted(hist)[-30:]}
 
 
+def market_institutional_history(out, old):
+    """Archive only official listed-market cash-flow totals, in 億元."""
+    target=out['asOf']
+    def clean(v,day):
+        if not isinstance(v,dict) or v.get('date')!=day or v.get('unit')!='億元' or v.get('source')!='TWSE BFI82U':return None
+        fields=('foreign','trust','dealer')
+        if any(type(v.get(k)) not in (int,float) or number(v[k]) is None or abs(v[k])>9007199254740 for k in fields):return None
+        return {'date':day,'unit':'億元','source':'TWSE BFI82U',**{k:v[k] for k in fields}}
+    def snapshot(obj,day):
+        if obj.get('sources',{}).get('twse_bfi',{}).get('status') not in ('ok','retained'):return None
+        return clean(obj.get('institutional',{}).get('listed'),day)
+    history={}
+    prior=old.get('marketInstitutionalHistory')
+    for day,v in (prior.items() if isinstance(prior,dict) else []):
+        if date_iso(day)==day and day<target and (record:=clean(v,day)):history[day]=record
+    previous=old.get('asOf')
+    if previous and date_iso(previous)==previous and previous<target and (record:=snapshot(old,previous)):history[previous]=record
+    if (record:=snapshot(out,target)):history[target]=record
+    return {day:history[day] for day in sorted(history)[-30:]}
+
+
 def save(out, path=DEST):
     if not any(out.get(k) for k in ('stocks','indices','institutional','margin','marginMarket','derivatives')):
         LOG.warning('No verified source passed; retaining existing JSON.');return False
@@ -703,6 +724,7 @@ def save(out, path=DEST):
     history={k:history[k] for k in sorted(history)[-30:]}
     out['marginHistory']=history
     out['institutionalHistory']=institutional_history(out,old if 'old' in locals() and isinstance(old,dict) else {})
+    out['marketInstitutionalHistory']=market_institutional_history(out,old if 'old' in locals() and isinstance(old,dict) else {})
     trading_days=verified_trading_days(target)
     for code,record in out.get('margin',{}).items():
         if not isinstance(record,dict):continue
