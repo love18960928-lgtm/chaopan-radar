@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R348-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R349-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4936,12 +4936,20 @@ function r348Key(c){return String(c.assetType||'stock')+':'+String(c.code)+':'+S
 function r348Adjusted(c,bars){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);return t.reason||!Array.isArray(t.bars)?{reason:t.reason||'還原資料待核對'}:t;}
 function r264BindPeriods(details,c){
  if(!details||!c||details.querySelector(':scope > .r264-periods'))return;
+ if(!c.indexMode){
+  const host=document.createElement('div');host.className='r349-inline-host';
+  const old=[...details.children].filter(e=>e.tagName!=='SUMMARY');
+  details.append(host);old.forEach(e=>{e.hidden=true;e.style.display='none';});
+  const mount=()=>{if(host.isConnected)globalThis.ChaopanHomeIndexR168.mountAsset(c,host);};
+  requestAnimationFrame(mount);details.addEventListener('r271-history-ready',()=>{if(host.isConnected)globalThis.ChaopanHomeIndexR168.refreshAsset(c,host);});
+  return;
+ }
  const daily=[...details.children].filter(e=>e.tagName!=='SUMMARY'),dailyDisplays=daily.map(e=>e.style.display),wrap=document.createElement('div');wrap.className='r264-periods';
  wrap.style.cssText='margin:8px 0;min-width:0';
  const labels={day:'日K',week:'週K',month:'月K',quarter:'季K',year:'年K'};
  wrap.innerHTML=`<div role="group" aria-label="K線週期" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px">${Object.entries(labels).map(([v,l])=>`<button type="button" data-r264-period="${v}" aria-pressed="${v==='day'}" style="padding:7px 2px;min-width:0;font-size:12px;border:1px solid #467888;border-radius:7px;color:#dbeaf0;background:${v==='day'?'#245b63':'#0d2837'}">${l}</button>`).join('')}</div><label style="display:flex;align-items:center;gap:5px;margin:7px 0;font-size:11px;color:#a9d5df"><input type="checkbox" style="appearance:auto;width:22px;height:22px;flex:none;pointer-events:auto" class="r264-adjust" ${c.assetType==='ETF'||c.corporateActions?'':'disabled'}> 配息還原（${c.assetType==='ETF'?'依已知現金配息':c.corporateActions?'依公司行動參考價':'個股資料待補'}）</label><div class="r264-output" hidden></div>`;
  details.insertBefore(wrap,daily[0]||null);
- if(!c.indexMode){const unified=document.createElement("button");unified.type="button";unified.textContent="⛶ 統一互動K線（五週期／隔日預判）";unified.style.cssText="width:100%;padding:9px;margin:5px 0;color:#e8f4fb;background:#245b63;border:1px solid #467888;border-radius:7px";unified.onclick=()=>globalThis.ChaopanHomeIndexR168.openAsset({...c,bars:r271LongBars(c)||c.bars});wrap.prepend(unified);}if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';adj.checked=!!r348Preferences.get(r348Key(c));
+ if(c.indexMode)wrap.querySelector('label').hidden=true;const out=wrap.querySelector('.r264-output'),adj=wrap.querySelector('.r264-adjust');let mode='day';adj.checked=!!r348Preferences.get(r348Key(c));
  const draw=()=>{const plain=mode==='day'&&!adj.checked;daily.forEach((e,i)=>{e.hidden=!plain;e.style.display=plain?dailyDisplays[i]:'none';});out.hidden=plain;if(plain)return;
   let bars=(mode!=='day'&&r271LongBars(c))||c.bars,reason='';if(adj.checked){const t=r348Adjusted(c,bars);if(t.reason||!Array.isArray(t.bars)){reason=t.reason||'還原資料待核對';}else bars=t.bars;}
   if(!reason&&(!Number.isFinite(Number(c.close))||!Array.isArray(bars)||!bars.length||Math.abs(Number(bars.at(-1)[4])-Number(c.close))>Math.max(1e-6,Number(c.close)*1e-8)))reason='收盤價與日K不符，暫停合成';
@@ -6467,6 +6475,9 @@ const R168HomeIndex=(()=>{
   .r168-home-index-card{cursor:pointer!important;outline-offset:3px;position:relative}
   .r168-home-index-card:focus-visible{outline:2px solid #60dfd5!important}
   .r168-open-label{display:inline-block;font-size:11px;line-height:1.2;color:#7ce8f4;font-weight:700;vertical-align:middle;margin-left:4px}
+  #r168-index-modal.r349-inline{position:relative;inset:auto;z-index:auto;background:none;padding:0;display:block}
+  #r168-index-modal.r349-inline #r168-index-panel{width:100%;max-height:none;overflow:visible;padding:5px;border:0;box-shadow:none;background:transparent}
+  #r168-index-modal.r349-inline .r168-close:not([data-r308-full]){display:none}
   #r168-index-modal[hidden]{display:none!important}
   #r168-index-modal{position:fixed;inset:0;z-index:2147483600;background:rgba(0,6,15,.82);padding:10px;display:flex;align-items:center;justify-content:center;color:#e8f4fb}
   #r168-index-panel{background:#0b2133;border:1px solid #39b9da;border-radius:18px;box-shadow:0 0 30px rgba(12,174,211,.2);width:min(790px,100%);max-height:94dvh;overflow:auto;padding:15px;box-sizing:border-box;overscroll-behavior:contain}
@@ -6634,26 +6645,29 @@ const R168HomeIndex=(()=>{
 
  }
 
- async function toggleFull(){zoomed=!zoomed;const node=document.querySelector('#r168-index-modal');node?.classList.toggle('r172-expanded',zoomed);render();try{if(zoomed){if(!document.fullscreenElement&&node?.requestFullscreen)await node.requestFullscreen();await screen.orientation?.lock?.('landscape');}else{screen.orientation?.unlock?.();if(document.fullscreenElement===node)await document.exitFullscreen();}}catch(e){/* CSS full viewport remains available; manual rotation supported. */}}
+ async function toggleFull(){zoomed=!zoomed;const node=document.querySelector('#r168-index-modal');if(node&&assetContext&&inlineHost?.isConnected){if(zoomed){document.body.append(node);node.classList.remove('r349-inline');}else{inlineHost.append(node);node.classList.add('r349-inline');}}node?.classList.toggle('r172-expanded',zoomed);render();try{if(zoomed){if(!document.fullscreenElement&&node?.requestFullscreen)await node.requestFullscreen();await screen.orientation?.lock?.('landscape');}else{screen.orientation?.unlock?.();if(document.fullscreenElement===node)await document.exitFullscreen();}}catch(e){/* CSS full viewport remains available; manual rotation supported. */}}
  function overlay(){
-  let node=document.getElementById('r168-index-modal');if(node)return node;
+  let node=overlayNode;if(node)return node;
   ensureCss();node=document.createElement('div');node.id='r168-index-modal';node.hidden=true;
   node.setAttribute('role','dialog');node.setAttribute('aria-modal','true');node.setAttribute('aria-label','加權指數日K線圖');
   node.innerHTML=`<div id="r168-index-panel"><div class="r168-head"><strong>加權指數｜日 K 圖</strong><button type="button" class="r168-close" data-r308-full aria-label="橫向全螢幕">⛶</button><button class="r168-close" type="button" aria-label="關閉加權指數日K">×</button></div>
    <div class="r168-range">${[20,60,120].map(n=>`<button type="button" data-r168-days="${n}" aria-pressed="${n===currentDays}">${n}日</button>`).join('')}</div>
    <div id="r168-index-content" role="status"></div></div>`;
-  document.body.append(node);
+  document.body.append(node);overlayNode=node;
   node.querySelector('.r168-close:not([data-r308-full])').addEventListener('click',close);node.querySelector('[data-r308-full]').addEventListener('click',toggleFull);
   node.addEventListener('click',e=>{if(e.target===node)close()});
   node.querySelector('.r168-range').addEventListener('click',e=>{const b=e.target.closest('[data-r168-days]');if(!b)return;currentDays=Number(b.dataset.r168Days);chartEnd=null;selectedDate=null;node.querySelectorAll('[data-r168-days]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.r168Days)===currentDays)));render();});
   return node;
  }
- let indexContext=null,assetContext=null,openRequest=0;
+ let indexContext=null,assetContext=null,openRequest=0,inlineHost=null,inlineAsset=null,overlayNode=null;
+ function mountAsset(c,host){if(!host.isConnected)return;inlineHost=host;inlineAsset=c;const node=overlay();host.append(node);node.classList.add('r349-inline');node.classList.remove('r172-expanded');node.hidden=false;zoomed=false;assetContext={...c,bars:r271LongBars(c)||c.bars};indexContext=null;periodMode='day';chartEnd=null;selectedDate=null;currentDays=state.chartDays||60;render();}
+ function refreshAsset(c,host){if(host!==inlineHost||!host.isConnected||!assetContext||assetContext.code!==c.code)return;assetContext={...c,bars:r271LongBars(c)||c.bars};chartEnd=null;render();}
+
  function open(stock=null,asset=null){
   assetContext=asset;
   indexContext=stock?.market==='上櫃'?stock:null;
   periodMode="day";chartEnd=null;selectedDate=null;currentDays=20;previousFocus=document.activeElement;
-  const node=overlay();node.hidden=false;
+  const node=overlay();document.body.append(node);node.classList.remove('r349-inline');node.hidden=false;
   const request=++openRequest, otc=indexContext?.market==='上櫃';
   const ready=asset?asset.bars:otc?R322OtcDaily.getLatest():R166IndexDaily.getLatest();
   const result=node.querySelector('#r168-index-content');
@@ -6666,12 +6680,12 @@ const R168HomeIndex=(()=>{
   node.querySelector('.r168-close:not([data-r308-full])').focus();
   pending.then(finish,finish);
  }
- function close(){openRequest++;const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}previousFocus?.focus?.();}
+ function close(){openRequest++;const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}if(inlineHost?.isConnected&&inlineAsset){mountAsset(inlineAsset,inlineHost);}previousFocus?.focus?.();}
  function init(){window.addEventListener("resize",()=>{const n=document.getElementById("r168-index-modal");if(n&&!n.hidden&&zoomed)render();});bind();if(!observer){observer=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;bind()})});observer.observe(document.body,{childList:true,subtree:true});}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('r168-index-modal')&&!document.getElementById('r168-index-modal').hidden){close();e.stopPropagation();}},true);
  }
  if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();}
- return Object.freeze({bind,open,close,render,openAsset:c=>open(null,c)});
+ return Object.freeze({bind,open,close,render,mountAsset,refreshAsset,openAsset:c=>open(null,c)});
 })();
 globalThis.ChaopanHomeIndexR168=R168HomeIndex;
 
@@ -7672,7 +7686,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R348-20261210-index-view';
+ const BUILD_ID='R349-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
