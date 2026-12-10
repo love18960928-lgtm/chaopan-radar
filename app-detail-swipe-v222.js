@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R353-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R354-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4481,15 +4481,22 @@ function r350ChipHistory(c,intel,sessions){
  // ETF's own verified T86 daily report can supply today's observation before EOD history accumulates.
  const ei=c.assetType==='ETF'&&c.market==='上市'?r190Institutional(c,target):null;
  if(ei&&target<=cut){const values=[ei.foreignNetShares,ei.trustNetShares,ei.dealerNetShares];const i=f.findIndex(([d])=>d===target);if(i<0)f.push([target,{[key]:values}]);else if(f[i][1][key].some((n,j)=>n!==values[j]))f.splice(i,1);}
- const direct=globalThis.ChaopanIntel?.marginLight?.(intel,c);
- if(direct&&validBal(direct.marginLots)){const i=m.findIndex(([d])=>d===target);const v=[target,{[key]:direct.marginLots}];if(i>=0)m[i]=v;else m.push(v);}
+ const rawDirect=target<=cut?globalThis.ChaopanIntel?.marginLight?.(intel,c):null;
+ // The verified daily report supplies both balances and the daily change even
+ // before a complete history has accumulated. A conflicting previous balance
+ // must not produce a silently inconsistent daily change.
+ const int=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isSafeInteger(Number(v))?Number(v):null;
+ const direct=rawDirect&&validBal(int(rawDirect.marginLots))&&validBal(int(rawDirect.marginPreviousLots))&&int(rawDirect.marginDeltaLots)===int(rawDirect.marginLots)-int(rawDirect.marginPreviousLots)?rawDirect:null;
+ if(direct){const i=m.findIndex(([d])=>d===target);const v=[target,{[key]:int(direct.marginLots)}];if(i>=0)m[i]=v;else m.push(v);}
  const calendar=Array.isArray(sessions)&&sessions.every((d,i)=>r211HoldingDate(d)&&(!i||d>sessions[i-1]))?sessions:[];
  const exact=(map,date,n,include)=>{const i=calendar.indexOf(date),start=i-n+(include?1:0);if(i<0||start<0)return null;const days=calendar.slice(start,i+1);return days.every(d=>map.has(d))?days.map(d=>map.get(d)):null;};
  const mm=new Map(m.map(([d,v])=>[d,v[key]])),ff=new Map(f.map(([d,v])=>[d,v[key]]));
  const md=m.at(-1)?.[0],fd=f.at(-1)?.[0];
  const delta=n=>{const a=exact(mm,md,n,false);return a?a.at(-1)-a[0]:null;};
  const total=n=>{const a=exact(ff,fd,n,true);if(!a)return null;const v=[0,1,2].map(i=>a.reduce((sum,x)=>sum+x[i],0));return v.every(Number.isSafeInteger)?v:null;};
- return {margin:md?{date:md,balance:mm.get(md),day:delta(1),d5:delta(5),d20:delta(20),short:direct&&md===target?direct.shortLots:null,shortDelta:direct&&md===target?direct.shortDeltaLots:null}:null,flow:fd?{date:fd,count:f.length,d5:total(5),d20:total(20)}:null};
+ const sameDirect=direct&&md===target,historyDay=delta(1),daily=sameDirect?int(direct.marginDeltaLots):historyDay;
+ const dailySafe=sameDirect&&historyDay!==null&&historyDay!==daily?null:daily;
+ return {margin:md?{date:md,balance:mm.get(md),day:dailySafe,d5:delta(5),d20:delta(20),short:sameDirect?int(direct.shortLots):null,shortDelta:sameDirect?int(direct.shortDeltaLots):null}:null,flow:fd?{date:fd,count:f.length,d5:total(5),d20:total(20)}:null};
 }
 function r350ChipMarkup(c){
  if(typeof state==='undefined'||state.mode==='demo')return '';
@@ -4526,10 +4533,16 @@ function r251ResearchMini(c){
  return `<div class="r251-research r252-research r254-research r352-research"><div class="r352-pattern-host">${r352PatternDetails(c,t,r265Context(c,t,r214Sessions?.dates))}</div>${r352ChipTable({date:c.date,unit:'張',flowDate:ins?.date||f?.date,day,d5:f?.date===c.date?scale(f.d5):null,d20:f?.date===c.date?scale(f.d20):null,margin:h.margin,large})}</div>`;
 }
 function r352IndexChips(raw,date,otc){
- const i=state.mode==='demo'?null:state.marketIntel?.institutional?.[otc?'otc':'listed'];
- const day=i?.date===date&&i.unit==='億元'?[i.foreign,i.trust,i.dealer].map(v=>typeof v==='number'?v:null):null;
+ const intel=state.mode==='demo'?null:state.marketIntel;
+ const same=intel?.schema==='chaopan.market.v311'&&intel.asOf===date&&r211HoldingDate(date);
+ const ok=k=>same&&['ok','retained'].includes(intel.sources?.[k]?.status);
+ const i=same?intel.institutional?.[otc?'otc':'listed']:null;
+ // No market subtotal or futures flow is substituted for official market cash flow.
+ const day=!otc&&ok('twse_bfi')&&i?.source==='TWSE BFI82U'&&i.date===date&&i.unit==='億元'&&[i.foreign,i.trust,i.dealer].every(Number.isFinite)?[i.foreign,i.trust,i.dealer]:null;
+ const m=!otc&&ok('twse_margin_total')?intel.marginMarket:null;
+ const margin=m?.date===date&&m.market==='上市'&&m.source==='TWSE MI_MARGN MS'&&m.unitAmount==='億元'&&Number.isFinite(m.marginAmountYi)&&m.marginAmountYi>=0&&Number.isFinite(m.marginAmountDeltaYi)?{date,balance:m.marginAmountYi,day:m.marginAmountDeltaYi}:null;
  const large=[60,120,240].map(n=>{const b=raw.slice(-n-1,-1);if(b.length!==n||raw.at(-1)?.[0]!==date||!b.every(v=>Number.isFinite(v[2])&&Number.isFinite(v[5])&&v[5]>0)||!Array.isArray(r214Sessions?.dates)||r214Sessions.dates.filter(d=>d>=b[0][0]&&d<=b.at(-1)[0]).join('|')!==b.map(v=>v[0]).join('|'))return {n};const v=b.reduce((a,z)=>z[5]>a[5]?z:a);return {n,date:v[0],high:v[2],volume:v[5]};});
- return r352ChipTable({date,unit:'億元',flowDate:day?date:null,day,marginUnit:'待核對',large,largeUnit:'原始量',index:true});
+ return r352ChipTable({date,unit:'億元',flowDate:day?date:null,day,margin,marginUnit:margin?'億元・暫定':'待核對',large,largeUnit:'原始量',index:true});
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -7742,7 +7755,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R353-20261210-index-view';
+ const BUILD_ID='R354-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
