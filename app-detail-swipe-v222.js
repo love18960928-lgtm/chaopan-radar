@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R354-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R355-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4532,17 +4532,30 @@ function r251ResearchMini(c){
  // A historical total with a different end date is not a current total.
  return `<div class="r251-research r252-research r254-research r352-research"><div class="r352-pattern-host">${r352PatternDetails(c,t,r265Context(c,t,r214Sessions?.dates))}</div>${r352ChipTable({date:c.date,unit:'張',flowDate:ins?.date||f?.date,day,d5:f?.date===c.date?scale(f.d5):null,d20:f?.date===c.date?scale(f.d20):null,margin:h.margin,large})}</div>`;
 }
+// R355: keep market cash flows in their own verified units and sessions.
+function r355MarketFlow(intel,date,sessions,otc){
+ const empty={date:null,day:null,d5:null,d20:null};
+ if(otc||intel?.schema!=='chaopan.market.v311'||!r211HoldingDate(date)||!r211HoldingDate(intel.asOf))return empty;
+ const cut=date<intel.asOf?date:intel.asOf;
+ const values=(v,d)=>v?.date===d&&v.unit==='億元'&&v.source==='TWSE BFI82U'&&[v.foreign,v.trust,v.dealer].every(n=>Number.isFinite(n)&&Number.isSafeInteger(Math.round(n*1000)))?[v.foreign,v.trust,v.dealer]:null;
+ const map=new Map();
+ for(const [d,v] of Object.entries(intel.marketInstitutionalHistory||{}))if(r211HoldingDate(d)&&d<=cut&&d!==intel.asOf){const a=values(v,d);if(a)map.set(d,a);}
+ if(intel.asOf<=cut&&['ok','retained'].includes(intel.sources?.twse_bfi?.status)){const a=values(intel.institutional?.listed,intel.asOf);if(a)map.set(intel.asOf,a);}
+ const d=[...map.keys()].sort().at(-1);if(!d)return empty;
+ const cal=Array.isArray(sessions)&&sessions.every((v,i)=>r211HoldingDate(v)&&(!i||v>sessions[i-1]))?sessions:[];
+ const total=n=>{const i=cal.indexOf(d);if(i<n-1)return null;const days=cal.slice(i-n+1,i+1);if(!days.every(x=>map.has(x)))return null;return [0,1,2].map(j=>days.reduce((sum,x)=>sum+Math.round(map.get(x)[j]*1000),0)/1000);};
+ return {date:d,day:map.get(d),d5:total(5),d20:total(20)};
+}
 function r352IndexChips(raw,date,otc){
  const intel=state.mode==='demo'?null:state.marketIntel;
  const same=intel?.schema==='chaopan.market.v311'&&intel.asOf===date&&r211HoldingDate(date);
  const ok=k=>same&&['ok','retained'].includes(intel.sources?.[k]?.status);
- const i=same?intel.institutional?.[otc?'otc':'listed']:null;
- // No market subtotal or futures flow is substituted for official market cash flow.
- const day=!otc&&ok('twse_bfi')&&i?.source==='TWSE BFI82U'&&i.date===date&&i.unit==='億元'&&[i.foreign,i.trust,i.dealer].every(Number.isFinite)?[i.foreign,i.trust,i.dealer]:null;
+ const flow=r355MarketFlow(intel,date,r214Sessions?.dates,otc);
  const m=!otc&&ok('twse_margin_total')?intel.marginMarket:null;
  const margin=m?.date===date&&m.market==='上市'&&m.source==='TWSE MI_MARGN MS'&&m.unitAmount==='億元'&&Number.isFinite(m.marginAmountYi)&&m.marginAmountYi>=0&&Number.isFinite(m.marginAmountDeltaYi)?{date,balance:m.marginAmountYi,day:m.marginAmountDeltaYi}:null;
- const large=[60,120,240].map(n=>{const b=raw.slice(-n-1,-1);if(b.length!==n||raw.at(-1)?.[0]!==date||!b.every(v=>Number.isFinite(v[2])&&Number.isFinite(v[5])&&v[5]>0)||!Array.isArray(r214Sessions?.dates)||r214Sessions.dates.filter(d=>d>=b[0][0]&&d<=b.at(-1)[0]).join('|')!==b.map(v=>v[0]).join('|'))return {n};const v=b.reduce((a,z)=>z[5]>a[5]?z:a);return {n,date:v[0],high:v[2],volume:v[5]};});
- return r352ChipTable({date,unit:'億元',flowDate:day?date:null,day,margin,marginUnit:margin?'億元・暫定':'待核對',large,largeUnit:'原始量',index:true});
+ const cal=r214Sessions?.dates;
+ const large=[60,120,240].map(n=>{const b=raw.slice(-n-1,-1),i=Array.isArray(cal)?cal.indexOf(date):-1;if(b.length!==n||raw.at(-1)?.[0]!==date||!b.every(v=>Number.isFinite(v[2])&&v[2]>0&&Number.isFinite(v[5])&&v[5]>0)||i<n||cal.slice(i-n,i).join('|')!==b.map(v=>v[0]).join('|'))return {n};const v=b.reduce((a,z)=>z[5]>a[5]?z:a);return {n,date:v[0],high:v[2],volume:v[5]};});
+ return r352ChipTable({date,unit:'億元',flowDate:flow.date?(flow.date===date?date:flow.date+'・非當日'):null,day:flow.day,d5:flow.d5,d20:flow.d20,margin,marginUnit:margin?'億元・暫定':'待核對',large,largeUnit:'原始量',index:true});
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -7755,7 +7768,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R354-20261210-index-view';
+ const BUILD_ID='R355-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
