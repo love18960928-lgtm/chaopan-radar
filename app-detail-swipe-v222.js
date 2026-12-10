@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R349-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R350-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4469,10 +4469,36 @@ function r256PatternPanel(c,t,sessions){
  const fallback=`<div class="r256-pattern-row"><div class="r256-pattern-meta"><strong>${Number(last[5])===0?'無成交待確認':checked?'尚無明確型態':'型態待核對'}</strong><small>近 ${recent.length} 根日K</small></div>${r256RecentChart(recent)}</div>`;
  return head+`<small class="r256-pattern-note">${esc(c.date+'｜'+caption+(t.adjusted>0?'｜配息還原日K':''))}${rows.length?'｜研究候選':''}</small>${rows.length?rows.map(one).join(''):fallback}`+tail;
 }
+// R350: public EOD history only; missing sessions never become zeros.
+function r350ChipHistory(c,intel,sessions){
+ const blank={margin:null,flow:null};
+ if(!c||!['上市','上櫃'].includes(c.market)||!r211HoldingDate(c.date)||intel?.schema!=='chaopan.market.v311'||!r211HoldingDate(intel.asOf))return blank;
+ const target=c.date,key=c.market+'-'+c.code,cut=intel.asOf<target?intel.asOf:target;
+ const validBal=x=>Number.isSafeInteger(x)&&x>=0;
+ const validFlow=x=>Array.isArray(x)&&x.length===3&&x.every(Number.isSafeInteger);
+ const collect=(h,valid)=>Object.entries(h||{}).filter(([d,v])=>r211HoldingDate(d)&&d<=cut&&v&&valid(v[key])).sort(([a],[b])=>a.localeCompare(b));
+ const m=collect(intel.marginHistory,validBal),f=collect(intel.institutionalHistory,validFlow);
+ const direct=globalThis.ChaopanIntel?.marginLight?.(intel,c);
+ if(direct&&validBal(direct.marginLots)){const i=m.findIndex(([d])=>d===target);const v=[target,{[key]:direct.marginLots}];if(i>=0)m[i]=v;else m.push(v);}
+ const calendar=Array.isArray(sessions)&&sessions.every((d,i)=>r211HoldingDate(d)&&(!i||d>sessions[i-1]))?sessions:[];
+ const exact=(map,date,n,include)=>{const i=calendar.indexOf(date),start=i-n+(include?1:0);if(i<0||start<0)return null;const days=calendar.slice(start,i+1);return days.every(d=>map.has(d))?days.map(d=>map.get(d)):null;};
+ const mm=new Map(m.map(([d,v])=>[d,v[key]])),ff=new Map(f.map(([d,v])=>[d,v[key]]));
+ const md=m.at(-1)?.[0],fd=f.at(-1)?.[0];
+ const delta=n=>{const a=exact(mm,md,n,false);return a?a.at(-1)-a[0]:null;};
+ const total=n=>{const a=exact(ff,fd,n,true);if(!a)return null;const v=[0,1,2].map(i=>a.reduce((sum,x)=>sum+x[i],0));return v.every(Number.isSafeInteger)?v:null;};
+ return {margin:md?{date:md,balance:mm.get(md),day:delta(1),d5:delta(5),d20:delta(20),short:direct&&md===target?direct.shortLots:null,shortDelta:direct&&md===target?direct.shortDeltaLots:null}:null,flow:fd?{date:fd,count:f.length,d5:total(5),d20:total(20)}:null};
+}
+function r350ChipMarkup(c){
+ if(typeof state==='undefined'||state.mode==='demo')return '';
+ const x=r350ChipHistory(c,state.marketIntel,r214Sessions?.dates),m=x.margin,f=x.flow;
+ const fmt=n=>Number.isSafeInteger(n)?n.toLocaleString('zh-TW'):'—',signed=n=>Number.isSafeInteger(n)?(n>0?'+':'')+fmt(n):'—';
+ const flow=a=>a?a.map(n=>r190EtfLots(n)).join(' / '):'完整交易日不足';
+ return `<section class="r164-panel" style="grid-column:1/-1"><b>融資融券／法人歷史</b><small style="display:block">${m?'融資資料 '+esc(m.date)+(m.date===c.date?'｜同日':'｜非當日'):'融資資料待取得'}</small>${m?`<div>融資 ${fmt(m.balance)} 張｜日增減 ${signed(m.day)} 張</div><small>5日 ${signed(m.d5)}｜20日 ${signed(m.d20)} 張</small><div>融券 ${fmt(m.short)} 張｜日增減 ${signed(m.shortDelta)} 張</div>`:''}<small style="display:block">${f?'法人歷史 '+esc(f.date)+'｜'+f.count+'筆日期':'法人歷史尚未累積'}（外資／投信／自營，張）</small>${f?`<div>5日 ${flow(f.d5)}</div><div>20日 ${flow(f.d20)}</div>`:''}<small>缺漏不補零；法人淨流量非持股成本。</small></section>`;
+}
 function r251ResearchMini(c){
  const ins=r208Institution(c),t=r201TechnicalInput(c);
  const seen=new Map();for(const n of [60,120,240]){const b=c.bars?.slice(-n-1,-1),valid=Array.isArray(b)&&b.length===n&&c.bars.at(-1)?.[0]===c.date&&Math.abs(Number(c.bars.at(-1)[4])-Number(c.close))<=.001&&!c.possiblePriceAdjustment&&r222DefenseWindow(c.bars,n+1)&&b.every(r129ValidCandle);if(!valid){seen.set('missing'+n,{windows:[n],bar:null});continue;}const v=b.reduce((a,z)=>Number(z[5])>Number(a[5])?z:a),old=seen.get(v[0]);if(old)old.windows.push(n);else seen.set(v[0],{windows:[n],bar:v});}
- return `<div class="r251-research r252-research r254-research">${r256PatternPanel(c,t,r214Sessions?.dates).replace(/<\/section>$/,r265ContextMarkup(r265Context(c,t,r214Sessions?.dates))+'</section>')}<section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?(c.assetType==='ETF'? r263EtfVolumeLots(Number(v[5])):r164Fmt(Number(v[5]))):'—'}</b></div>`).join('')}</section></div>`;
+ return `<div class="r251-research r252-research r254-research">${r256PatternPanel(c,t,r214Sessions?.dates).replace(/<\/section>$/,r265ContextMarkup(r265Context(c,t,r214Sessions?.dates))+'</section>')}<section class="r164-panel"><b>法人動向（張）</b><div class="r251-three">${[['外資','foreignNetShares'],['投信','trustNetShares'],['自營','dealerNetShares']].map(([n,k])=>`<div><small>${n}</small><b class="${ins?r164PctColor(Number(ins[k])):''}">${ins?r190EtfLots(Number(ins[k])):'—'}</b></div>`).join('')}</div></section><section class="r164-panel"><b>歷史大量K</b><div class="r251-simple"><small>日期</small><small>最高價</small><small>張數</small></div>${[...seen.values()].map(({windows,bar:v})=>`<div class="r251-simple"><span>${v?esc(v[0]):'—'}<small style="display:block">${windows.join('／')}日</small></span><b>${v?r164Fmt(Number(v[2])):'—'}</b><b>${v?(c.assetType==='ETF'? r263EtfVolumeLots(Number(v[5])):r164Fmt(Number(v[5]))):'—'}</b></div>`).join('')}</section>${r350ChipMarkup(c)}</div>`;
 }
 
 // R252: compact stock view. Scenario prices are not observed ticks or orders.
@@ -4935,7 +4961,7 @@ const r348Preferences=new Map();
 function r348Key(c){return String(c.assetType||'stock')+':'+String(c.code)+':'+String(c.date);}
 function r348Adjusted(c,bars){const t=c.assetType==='ETF'?r201TechnicalInput({...c,bars}):r274StockAdjusted(c,bars);return t.reason||!Array.isArray(t.bars)?{reason:t.reason||'還原資料待核對'}:t;}
 function r264BindPeriods(details,c){
- if(!details||!c||details.querySelector(':scope > .r264-periods'))return;
+ if(!details||!c||details.querySelector(':scope > .r264-periods, :scope > .r349-inline-host'))return;
  if(!c.indexMode){
   const host=document.createElement('div');host.className='r349-inline-host';
   const old=[...details.children].filter(e=>e.tagName!=='SUMMARY');
@@ -6680,7 +6706,7 @@ const R168HomeIndex=(()=>{
   node.querySelector('.r168-close:not([data-r308-full])').focus();
   pending.then(finish,finish);
  }
- function close(){openRequest++;const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}if(inlineHost?.isConnected&&inlineAsset){mountAsset(inlineAsset,inlineHost);}previousFocus?.focus?.();}
+ function close(){const existing=document.getElementById('r168-index-modal');if(existing?.classList.contains('r349-inline'))return;openRequest++;const node=existing;if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}if(inlineHost?.isConnected&&inlineAsset){mountAsset(inlineAsset,inlineHost);}previousFocus?.focus?.();}
  function init(){window.addEventListener("resize",()=>{const n=document.getElementById("r168-index-modal");if(n&&!n.hidden&&zoomed)render();});bind();if(!observer){observer=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;bind()})});observer.observe(document.body,{childList:true,subtree:true});}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('r168-index-modal')&&!document.getElementById('r168-index-modal').hidden){close();e.stopPropagation();}},true);
  }
@@ -7686,7 +7712,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R349-20261210-index-view';
+ const BUILD_ID='R350-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
