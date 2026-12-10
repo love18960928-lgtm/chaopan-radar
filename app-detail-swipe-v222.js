@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R330-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R331-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -6585,14 +6585,23 @@ const R168HomeIndex=(()=>{
   node.querySelector('.r168-range').addEventListener('click',e=>{const b=e.target.closest('[data-r168-days]');if(!b)return;currentDays=Number(b.dataset.r168Days);chartEnd=null;selectedDate=null;node.querySelectorAll('[data-r168-days]').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.r168Days)===currentDays)));render();});
   return node;
  }
- let indexContext=null;
+ let indexContext=null,openRequest=0;
  function open(stock=null){
   indexContext=stock?.market==='上櫃'?stock:null;
   periodMode="day";chartEnd=null;selectedDate=null;currentDays=20;previousFocus=document.activeElement;
-  const node=overlay();node.hidden=false;render();node.querySelector('.r168-close:not([data-r308-full])').focus();
-  Promise.resolve(indexContext?.market==='上櫃'?R322OtcDaily.ensure():R166IndexDaily.ensure()).then(()=>{if(!node.hidden)render()}).catch(()=>{if(!node.hidden)render()});
+  const node=overlay();node.hidden=false;
+  const request=++openRequest, otc=indexContext?.market==='上櫃';
+  const ready=otc?R322OtcDaily.getLatest():R166IndexDaily.getLatest();
+  const result=node.querySelector('#r168-index-content');
+  const header=node.querySelector('.r168-head strong');header.textContent=(otc?'櫃買指數':'加權指數')+'｜日 K 圖';
+  const finish=()=>{if(request===openRequest&&!node.hidden)render();};
+  // Start network before rendering any empty-data state; never let a render error prevent loading.
+  const pending=Promise.resolve().then(()=>otc?R322OtcDaily.ensure(!ready):ready?R166IndexDaily.ensure():R166IndexDaily.retry());
+  if(ready)render();else result.textContent='正在讀取官方指數K線…';
+  node.querySelector('.r168-close:not([data-r308-full])').focus();
+  pending.then(finish,finish);
  }
- function close(){const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}previousFocus?.focus?.();}
+ function close(){openRequest++;const node=document.getElementById('r168-index-modal');if(node){node.hidden=true;node.classList.remove('r172-expanded')}zoomed=false;try{screen.orientation?.unlock?.();if(document.fullscreenElement===node)document.exitFullscreen().catch(()=>{});}catch(e){}previousFocus?.focus?.();}
  function init(){window.addEventListener("resize",()=>{const n=document.getElementById("r168-index-modal");if(n&&!n.hidden&&zoomed)render();});bind();if(!observer){observer=new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;bind()})});observer.observe(document.body,{childList:true,subtree:true});}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('r168-index-modal')&&!document.getElementById('r168-index-modal').hidden){close();e.stopPropagation();}},true);
  }
@@ -7595,7 +7604,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R330-20261210-index-view';
+ const BUILD_ID='R331-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
