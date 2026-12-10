@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R337-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R338-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3404,13 +3404,13 @@ function r200Series(bars,date,close){
  if(!r194ValidPrice(close)||Math.abs(out.at(-1).close-close)>.001)return null;
  return out;
 }
-// R337: selected-day-only conditional next-session thresholds; no future bars.
+// R338: selected-day-only conditional next-session thresholds; no future bars.
 function r332Rebound(bars,position){
  if(!Array.isArray(bars)||!Number.isInteger(position)||position<0||position>=bars.length)return null;
  const prefix=bars.slice(0,position+1);let start=prefix.length-1;
  // Do not bridge long historical holes when computing indicators.
  while(start>0&&Date.parse(prefix[start].date)-Date.parse(prefix[start-1].date)<=14*86400000&&prefix[start].date>prefix[start-1].date)start--;
- const a=prefix.slice(start),b=a.at(-1);if(!b||a.length<20||a.some(x=>![x.open,x.high,x.low,x.close].every(r194ValidPrice)||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close)))return null;
+ const a=prefix.slice(start),b=a.at(-1);if(!b||a.length<20||a.some(x=>!r211HoldingDate(x.date)||![x.open,x.high,x.low,x.close].every(r194ValidPrice)||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close)))return null;
  const ma=n=>a.slice(-(n-1)).reduce((sum,x)=>sum+x.close,0)/(n-1);
  const m5=ma(5),m10=ma(10),m20=ma(20);
  const atr=a.slice(-14).reduce((sum,x,i)=>{const prev=a[a.length-15+i].close;return sum+Math.max(x.high-x.low,Math.abs(x.high-prev),Math.abs(x.low-prev));},0)/14;
@@ -3430,9 +3430,9 @@ function r332Rebound(bars,position){
 }
 function r332ReboundHTML(bars,position,unit="點",etf=false){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
- const assetTick=v=>etf?(v<50?.01:.05):v<10?.01:v<50?.05:v<100?.1:v<500?.5:v<1000?1:5;
- const line=(label,v,color,down=false)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const tick=unit!=="元"?.01:assetTick(v),p=(down?Math.floor(v/tick+1e-8):Math.ceil(v/tick-1e-8))*tick,d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}${unit}／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
- return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0',true)}${line(r.kdGap===null?'KD資料不足':r.kdGap>0?'KD死亡交叉界線':r.kdGap<0?'KD黃金交叉界線':'KD雙線重合界線',r.kd,'#ffd36e',r.kdGap>0)}${line(r.macdGap===null?'MACD資料不足':r.macdGap>0?'MACD翻綠界線':r.macdGap<0?'MACD翻紅界線':'MACD零軸界線',r.macd,'#ffd36e',r.macdGap>0)}<small style="width:100%">RSI14（Wilder） ${r.rsi.toFixed(1)}｜${r.volumeBaseline===null?'成交量不足，不確認量價':'近20日均量 '+Math.round(r.volumeBaseline).toLocaleString('zh-TW')}｜ATR短線情境，非反轉確認；KD假設隔日高低未擴張；交叉須嚴格高於／低於理論界線；量價另核。</small></div>`;
+ const snap=(v,down,strict)=>{const how=down?'down':'up',kind=etf?'etf':'stock',date=bars[position].date;const get=x=>unit==='元'?r164Snap(x,how,kind,date):Math.round((down?Math.floor(x*100+1e-8):Math.ceil(x*100-1e-8)))/100;let p=get(v);if(strict&&p!==null&&Math.abs(p-v)<1e-8)p=get(v+(down?-1:1)*.000001);return p;};
+ const line=(label,v,color,down=false,strict=false)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const p=snap(v,down,strict);if(p===null||p<=0)return `<span>${label} —</span>`;const d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}${unit}／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
+ return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0',true,true)}${line(r.kdGap===null?'KD資料不足':r.kdGap>0?'KD死亡交叉界線':r.kdGap<0?'KD黃金交叉界線':'KD雙線重合界線',r.kd,'#ffd36e',r.kdGap>0,true)}${line(r.macdGap===null?'MACD資料不足':r.macdGap>0?'MACD翻綠界線':r.macdGap<0?'MACD翻紅界線':'MACD零軸界線',r.macd,'#ffd36e',r.macdGap>0,true)}<small style="width:100%">RSI14（Wilder） ${r.rsi.toFixed(1)}｜${r.volumeBaseline===null?'成交量不足，不確認量價':'近20日均量 '+Math.round(r.volumeBaseline).toLocaleString('zh-TW')}｜ATR短線情境，非反轉確認；KD假設隔日高低未擴張；交叉須嚴格高於／低於理論界線；量價另核。</small></div>`;
 }
 function r200CrossState(prev,now){const sign=v=>Math.abs(v)<1e-8?0:Math.sign(v);const a=sign(prev),b=sign(now);return b>0&&a<=0?'黃金交叉':b<0&&a>=0?'死亡交叉':b>0?'多方持續':b<0?'空方持續':'雙線重合';}
 function r200KDScenario(s,lo,hi){
@@ -7639,7 +7639,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R337-20261210-index-view';
+ const BUILD_ID='R338-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
