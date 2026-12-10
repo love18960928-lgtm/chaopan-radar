@@ -21,6 +21,11 @@ class TestOTC(unittest.TestCase):
   obj={'tables':[{'fields':['日期','開盤指數','最高指數','最低指數','收盤指數'],'data':[['115/12/09','10','12','9','11']]}]}
   self.assertEqual(parse_history(obj,2026,12)[0][0],'2026-12-09')
   with self.assertRaises(ValueError): parse_history(obj,2026,11)
+ def test_official_aliases(self):
+  obj={"stat":"ok","fields":["資料日期","開市","最高價","最低價","收市","漲跌"],"data":[["115/12/09",10,12,9,11,1]]}
+  self.assertEqual(parse_history(obj,2026,12)[0][4],11)
+ def test_bad_status(self):
+  with self.assertRaises(ValueError): parse_history({"stat":"error"},2026,12)
  def test_backfill(self):
   def loader(y,m): return [[f'{y}-{m:02d}-01',10,12,9,11,None]]
   self.assertEqual(len(backfill([],dt.date(2026,12,9),loader,3)),3)

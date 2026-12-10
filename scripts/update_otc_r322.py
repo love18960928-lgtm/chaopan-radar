@@ -34,18 +34,26 @@ def merge(old, fresh):
         merged[b[0]]=b
     return sorted(merged.values())
 def history_month(year, month):
-    # Official historical index OHLC endpoint; validate response headers before use.
     from urllib.parse import urlencode
-    url='https://www.tpex.org.tw/www/zh-tw/afterTrading/indexOHLC?'+urlencode({'date':f'{year}/{month:02d}/01','response':'json'})
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=20) as r: obj=json.load(r)
+    # Discover the official page action rather than assuming an endpoint.
+    import re
+    page='https://www.tpex.org.tw/zh-tw/indices/stock-index/industrial/inxh.html'
+    with urllib.request.urlopen(urllib.request.Request(page,headers={'User-Agent':'Mozilla/5.0'}),timeout=15) as r:
+        html=r.read().decode('utf-8')
+    action=re.search(r"action\s*:\s*['\"]([A-Za-z0-9/_-]+)['\"]",html)
+    if not action: raise ValueError('Official page action not found')
+    url='https://www.tpex.org.tw/www/zh-tw/'+action.group(1)+'?'+urlencode({'date':f'{year}/{month:02d}/01','response':'json'})
+    print('History endpoint:',url,flush=True)
+    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':page}),timeout=20) as r: obj=json.load(r)
     return parse_history(obj,year,month)
 def parse_history(obj,year,month):
-    aliases=[('日期','Date'),('開盤','Open'),('最高','High'),('最低','Low'),('收盤','Close')]
-    for table in obj.get('tables',[]):
+    aliases=[('日期','Date'),('開盤','開市','Open'),('最高','High'),('最低','Low'),('收盤','收市','Close')]
+    if obj.get('stat','ok').lower()!='ok': raise ValueError('history status: '+str(obj.get('stat')))
+    for table in obj.get('tables',[]) or [obj]:
         fields=table.get('fields',[])
         indices=[]
         for names in aliases:
-            matches=[i for i,f in enumerate(fields) if any(n in str(f) for n in names)]
+            matches=[i for i,f in enumerate(fields) if any(n in str(f).replace(' ','').replace('　','') for n in names)]
             if len(matches)!=1: break
             indices.append(matches[0])
         if len(indices)!=5: continue
@@ -54,7 +62,7 @@ def parse_history(obj,year,month):
         bars=parse(rows)
         if any(not b[0].startswith(f'{year}-{month:02d}-') for b in bars): raise ValueError('history month mismatch')
         return bars
-    raise ValueError('no recognized OHLC table; fields='+str([t.get('fields') for t in obj.get('tables',[])]))
+    raise ValueError('no recognized OHLC table; fields='+str([t.get('fields') for t in obj.get('tables',[]) or [obj]]))
 def backfill(bars, anchor, loader=history_month, target=120):
     for offset in range(12):
         if len(bars)>=target: break
@@ -67,6 +75,6 @@ def main():
     p=pathlib.Path('data/otc-daily.json'); fresh=parse(fetch('tpex_index')); old=json.loads(p.read_text()) if p.exists() else {'bars':[]}; bars=merge(old['bars'],fresh)
     print(f'OpenAPI: {len(fresh)} bars, {fresh[0][0]} to {fresh[-1][0]}',flush=True)
     bars=backfill(bars,dt.date.fromisoformat(fresh[-1][0])); print(f'Final: {len(bars)} bars, {bars[0][0]} to {bars[-1][0]}',flush=True)
-    if len(bars)<20: raise ValueError(f'Only {len(bars)} valid bars; minimum 20; existing file preserved')
+    if len(bars)<120: raise ValueError(f'Only {len(bars)} valid bars; initial target 120; existing file preserved')
     obj={'schema':'chaopan-otc-daily-v1','source':'TPEx/tpex_index','asOf':bars[-1][0],'bars':bars}; p.parent.mkdir(exist_ok=True); tmp=p.with_suffix('.tmp'); tmp.write_text(json.dumps(obj,ensure_ascii=False)); os.replace(tmp,p)
 if __name__=='__main__': main()
