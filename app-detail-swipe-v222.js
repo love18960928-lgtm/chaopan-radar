@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R327-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R329-20261210-index-view */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4235,7 +4235,7 @@ function r272Drawdown(bars){
 
  if(!Array.isArray(bars)||bars.length<21||!bars.every((b,i)=>Array.isArray(b)&&r211HoldingDate(b[0])&&(!i||b[0]>bars[i-1][0])&&b.slice(1,5).length===4&&b.slice(1,5).every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&b[2]>=Math.max(b[1],b[4])&&b[3]<=Math.min(b[1],b[4])))return [];
  const divergence=r276Divergence(bars);
- const out=[];let active=false,low=null,foot=0,neck=null,reboundHigh=null,rebounding=false,confirmed=false,stable=0,recovery=0,peak=null,lowDate=null;
+ const out=[];let active=false,low=null,foot=0,neck=null,reboundHigh=null,rebounding=false,confirmed=false,stable=0,recovery=0,peak=null,lowDate=null,confirmDate=null,confirmIndex=null;
  for(let i=20;i<bars.length;i++){
   const [date,o,h,l,c]=bars[i],p=bars[i-1],ma=n=>bars.slice(i-n+1,i+1).reduce((s,b)=>s+b[4],0)/n;
   const m5=ma(5),m10=ma(10),m20=ma(20),recentPeak=Math.max(...bars.slice(Math.max(0,i-59),i+1).map(b=>b[4]));
@@ -4250,7 +4250,7 @@ function r272Drawdown(bars){
    const broke=priorLow!==null&&l<priorLow;
    if(broke){low=l;lowDate=date;}
    const fail=foot>0&&rebounding&&broke;
-   if(fail){brokenLow=priorLow;neck=reboundHigh;rebounding=false;confirmed=false;stable=0;recovery=0;phase='前腳失守／再探底';event=true;}
+   if(fail){brokenLow=priorLow;neck=reboundHigh;rebounding=false;confirmed=false;stable=0;recovery=0;phase=confirmDate?'止跌失敗':'前腳失守／再探底';confirmDate=null;confirmIndex=null;event=true;}
    if(!rebounding){
     const near=low!==null&&l<=low*1.03;
     const reversal=((broke||near)&&shadow>=.35&&position>=.60)||(broke&&day>0&&shadow>=.20&&position>=.75)||(day>=2.5&&c>p[2]&&position>=.65);
@@ -4261,8 +4261,8 @@ function r272Drawdown(bars){
    }else if(!event){
     reboundHigh=Math.max(reboundHigh,h);
     if(c>m10&&c>m20&&(neck===null||c>neck)&&c>low*1.05)stable++;else stable=0;
-    if(stable>=2&&!confirmed){phase='止跌初步確認';confirmed=true;event=true;}
-    else if(confirmed){phase='止跌後觀察';}
+    if(stable>=2&&!confirmed){phase='止跌初步確認';confirmed=true;confirmDate=date;confirmIndex=i;event=true;}
+    else if(confirmed){phase='止跌後觀察';if(c<m5&&c<m10&&day<0){phase='止跌後轉弱';event=out.at(-1)?.phase!==phase;}else if([1,3,5].includes(i-confirmIndex)){phase='止跌追蹤'+(i-confirmIndex)+'日';event=true;}}
     else if(day<=-2.5||(c<m5&&day<0)){phase='反彈轉弱／防再破底';event=out.at(-1)?.phase!==phase;}
     else phase='反彈未確認';
     if(c>m20&&c>m10&&c>low*1.05&&(neck===null||c>neck))recovery++;else recovery=0;
@@ -4270,7 +4270,7 @@ function r272Drawdown(bars){
    }
    if(active&&c>=peak*.98&&c>m20&&c>m10){active=false;phase='回復觀察';event=true;}
   }
-  out.push({date,phase,event,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,dd,day,ma5:m5,ma10:m10,ma20:m20});
+  out.push({date,phase,event,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,confirmDate,followDays:confirmIndex===null?null:i-confirmIndex,dd,day,ma5:m5,ma10:m10,ma20:m20});
  }
  return out;
 }
@@ -4346,7 +4346,7 @@ function r305Marker(s){
  if(!s?.event)return '';
  if(s.phase.includes('前腳失守'))return '⑦';
  if(s.phase.includes('腳候選'))return s.foot>=1&&s.foot<=4?'F'+s.foot:'④';
- return ({'下跌預警':'②','止跌初步確認':'⑤','回復觀察':'⑥','反彈轉弱／防再破底':'⑦'})[s.phase]||'';
+ return ({'下跌預警':'②','止跌初步確認':'⑤','止跌失敗':'失','止跌後轉弱':'弱','回復觀察':'⑥','反彈轉弱／防再破底':'⑦'})[s.phase]||'';
 }
 function r307Markers(raw,date,verified=false){
  const out=new Map();const add=(d,t,c)=>{if(!out.has(d))out.set(d,[]);out.get(d).push({t,c});};
@@ -4354,12 +4354,12 @@ function r307Markers(raw,date,verified=false){
  if(!signals.length)return out;
  const start=raw.findIndex(b=>b[0]===signals[0].date);const recent=raw.slice(Math.max(0,start-20));
  const tech=r200Series(recent,date,recent.at(-1)?.[4]);
- for(const q of signals){const m=r305Marker(q);if(m)add(q.date,m,m==='⑦'?'#b56b20':m.startsWith('F')||m==='④'?'#a68119':m==='②'?'#16876d':'#c74252');
+ for(const q of signals){const m=r305Marker(q);if(m)add(q.date,m,['失','弱'].includes(m)?'#16876d':m==='⑤'?'#a68119':m==='⑦'?'#b56b20':m.startsWith('F')||m==='④'?'#a68119':m==='②'?'#16876d':'#c74252');
  for(const [side,col] of [['bull','#c74252'],['bear','#16876d']])for(const k of q.divergence?.[side]||[])add(q.date,({KD:'K',MACD:'M',RSI:'R'})[k]+'背',col);}
  if(tech)for(let i=35;i<tech.length;i++){const a=tech[i-1],b=tech[i];for(const [label,x,y] of [['K',a.k-a.d,b.k-b.d],['M',a.dif-a.dea,b.dif-b.dea]]){const t=r200CrossState(x,y);if(t==='黃金交叉'||t==='死亡交叉')add(recent[i][0],label+(t==='黃金交叉'?'黃':'死'),t==='黃金交叉'?'#c74252':'#16876d');}}
  return out;
 }
-function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'止跌','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=name(first)+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
+function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'疑止跌','失':'止跌失敗','弱':'止跌轉弱','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=name(first)+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
 function r305ResearchChart(raw,signals){
  const byDate=new Map(signals.map(s=>[s.date,s]));
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
@@ -6514,8 +6514,7 @@ const R168HomeIndex=(()=>{
    <div class="r171-inspector" role="status" aria-live="polite" data-r171-inspector>點K棒</div>
    <div class="r171-viewport ${showFib?'':'r171-hidden-fib'} ${showRange?'':'r171-hidden-range'} ${showGaps?'':'r171-hidden-gaps'}" data-r171-viewport aria-label="可左右滑動的完整${indexTitle}K線">${svg}</div>
    </div></div>${otc?'':''}
-   ${otc?r174IndexExtras(bars,indexTitle):''}
-   ${otc?r200CrossCard({date:realLast.date,bars:bars.map(b=>[b.date,b.open,b.high,b.low,b.close,b.volume]),market:'上櫃'},{close:realLast.close,fresh:dateMatch&&!chaopanEodFreshness(realLast.date).stale},true):''}
+   
    <div class="r171-tip">${shown.length}根｜${asOf.date}｜${verifiedVolume?'量':'量待核對'}</div>
    <div class="r168-ma"><span style="color:#ffd36e">MA5 ${latestSelectedMA[0]===null?'—':fmt(latestSelectedMA[0])}</span><span style="color:#8dafff">MA10 ${latestSelectedMA[1]===null?'—':fmt(latestSelectedMA[1])}</span><span style="color:#eaa8ec">MA20 ${latestSelectedMA[2]===null?'—':fmt(latestSelectedMA[2])}</span></div>
    <div class="r171-chart-legend"><span style="color:#ff777f">■ 上漲</span><span style="color:#3bd1b4">■ 下跌</span><span style="color:#ffd36e">━ MA5</span><span style="color:#8dafff">━ MA10</span><span style="color:#eaa8ec">━ MA20</span></div>
@@ -7596,7 +7595,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R327-20261210-index-view';
+ const BUILD_ID='R329-20261210-index-view';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
