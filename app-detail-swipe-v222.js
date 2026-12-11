@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R357-20261210-index-view */
+/* CHAOPAN_RADAR_BUILD: R358-20261212-candle-audit */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4357,11 +4357,12 @@ function r272IndexSignals(raw,date){
  if(sessions.some((d,i)=>!r211HoldingDate(d)||(i&&d<=sessions[i-1])))return [];
  const a=raw.filter(b=>Array.isArray(b)&&b[0]<=date),days=a.map(b=>b[0]);
  if(days.at(-1)!==date||days.some((d,i)=>!r211HoldingDate(d)||(i&&d<=days[i-1])))return [];
- let j=sessions.indexOf(date),i=days.length-1;
- if(j<0)return [];
- while(i>=0&&j>=0&&days[i]===sessions[j]){i--;j--;}
- const recent=a.slice(i+1);
- return recent.length>=21?r272Drawdown(recent):[];
+ // Fail closed on any missing session inside the supplied history. Previously
+ // this walked backward only to the most recent gap and silently accepted the
+ // shorter suffix, which made an incomplete historical series look complete.
+ const first=sessions.indexOf(days[0]);
+ if(first<0||days.some((d,i)=>sessions[first+i]!==d))return [];
+ return a.length>=21?r272Drawdown(a):[];
 }
 function r272SignalText(s){return s?`${s.phase}${s.low!==null?'｜腳底 '+r164Fmt(s.low):''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}`:'跌勢警訊待核對';}
 // R277: completed, calendar-verified period context; research only.
@@ -4459,7 +4460,7 @@ function r357CandleAudit(raw,sessions=[]){
 function r357AuditHTML(q,close,structure){
  if(!q)return '<small>逐根警戒：至少35根有效日K</small>';
  const fmt=v=>Number(v).toLocaleString('zh-TW',{maximumFractionDigits:2});
- const parts=q.follow.map(f=>`${f.kind==='K'?'KD':'MACD'}${f.dir>0?'金叉':'死叉'} 第${f.age}根｜${f.status}｜延續須收${f.dir>0?'高於 '+fmt(f.high):'低於 '+fmt(f.low)}／失守收${f.dir>0?'低於 '+fmt(f.low):'高於 '+fmt(f.high)}${f.risk.length?'｜'+f.risk.join('、'):''}`);
+ const parts=q.follow.map(f=>`${f.kind==='K'?'KD':'MACD'}${f.dir>0?'金叉':'死叉'}（交叉日 ${f.date}）第${f.age}根｜${f.status}｜延續須收${f.dir>0?'高於 '+fmt(f.high):'低於 '+fmt(f.low)}／失守收${f.dir>0?'低於 '+fmt(f.low):'高於 '+fmt(f.high)}${f.risk.length?'｜'+f.risk.join('、'):''}`);
  return `<div class="r357-candle-audit" style="width:100%;color:#f1d47e;font-size:13px;line-height:1.45"><b>逐根警戒</b> ${esc([...parts,...q.flags,...(structure?.phase&&structure.phase!=='正常觀察'?[structure.phase]:[])].join('；')||'本日無新增警戒')}${q.volumeRatio===null?'｜量能不足':''}${q.calendarVerified?'':'｜交易日完整性待核'}</div>`;
 }
 
@@ -4479,13 +4480,13 @@ function r357StockMarkers(raw,date){
  const phases=new Map(r272IndexSignals(raw,date).map(q=>[q.date,q.phase]));
  for(const [d,items] of base)for(const m of items)if(m.t==='⑦')m.t=phases.get(d)?.includes('前腳失守')?'前腳失守':'反彈轉弱';
  for(const [d,q] of audit){
-  const existing=base.get(d)||[],important=q.marks.filter(m=>/失守|反轉|突破未穩|量價警|長黑|長紅/.test(m.t)||(/叉警$/.test(m.t)&&q.follow.some(f=>f.age===1&&f.kind===m.t[0]&&f.risk.length>=3))||(/叉\+[12]警$/.test(m.t)&&q.follow.some(f=>f.kind===m.t[0]&&f.age<=3&&f.risk.length>=2)));
+  const existing=base.get(d)||[],important=q.marks.filter(m=>/失守|反轉|突破未穩|量價警|長黑|長紅/.test(m.t)||(/叉警$/.test(m.t)&&q.follow.some(f=>f.age===1&&f.kind===m.t[0]&&f.risk.length>=3))||(/叉\+[124]警$/.test(m.t)&&q.follow.some(f=>f.kind===m.t[0]&&[2,3,5].includes(f.age)&&f.risk.length>=2)));
   const short=m=>({...m,short:m.t.replace('金叉','金').replace('死叉','死').replace('失守','失').replace('反轉','反').replace('突破未穩','突破警')});
   if(important.length)base.set(d,[...important.map(short),...existing,...q.marks.filter(m=>!important.includes(m))]);
  }
  return base;
 }
-function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'假彈','②':'警戒','⑤':'疑止跌','失':'止跌失敗','弱':'止跌轉弱','測':'短期回測','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=(first.short||name(first))+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
+function r307MarkerSvg(items,x,y,date,scale=1){if(!items?.length)return '';const first=items[0],names={'⑦':'反彈轉弱','②':'警戒','⑤':'疑止跌','失':'止跌失敗','弱':'止跌轉弱','測':'短期回測','⑥':'回復','④':'疑底','F1':'一腳','F2':'二腳','F3':'三腳','F4':'四腳','K黃':'K金叉','K死':'K死叉','M黃':'M金叉','M死':'M死叉'},name=v=>names[v.t]||v.t,label=(first.short||name(first))+(items.length>1?'+'+(items.length-1):'');return `<g><title>${esc(date+' '+items.map(name).join('／'))}</title><ellipse cx="${x}" cy="${y}" rx="${Math.max(12,label.length*5)*scale}" ry="${8*scale}" fill="${first.c}"/><text x="${x}" y="${y+3*scale}" font-size="${10*scale}" fill="white" text-anchor="middle">${esc(label)}</text></g>`;}
 function r305ResearchChart(raw,signals){
  const byDate=new Map(signals.map(s=>[s.date,s]));
  const bars=raw.filter(b=>byDate.has(b[0])).slice(-60);
@@ -7844,7 +7845,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R357-20261210-index-view';
+ const BUILD_ID='R358-20261212-candle-audit';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
