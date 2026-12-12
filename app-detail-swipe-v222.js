@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R358-20261212-candle-audit */
+/* CHAOPAN_RADAR_BUILD: R359-20261213-structure-evidence */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3424,6 +3424,15 @@ function r348Risk(a,context,macdGap){
  const level=score>=3&&confirmed?3:score>=3?2:score===2?1:0;
  return {score,level,label:['一般觀察','初步轉弱','下跌警戒','高度警戒'][level],ready:context.adx!==null&&Number.isFinite(macdGap)};
 }
+function r359Structure(a){
+ if(!Array.isArray(a)||a.length<20)return null;
+ const w=a.slice(-20);if(w.some((b,i)=>!b||![b.open,b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close)||i&&b.date<=w[i-1].date))return null;
+ const b=w.at(-1),prev=w.at(-2),old=w.slice(-11,-6),recent=w.slice(-6,-1);
+ const oldHigh=Math.max(...old.map(x=>x.high)),recentHigh=Math.max(...recent.map(x=>x.high)),priorLow=Math.min(...recent.map(x=>x.low));
+ const ma10=w.slice(-10).reduce((t,x)=>t+x.close,0)/10;
+ const give=b.high>prev.close?(b.high-b.close)/(b.high-prev.close):null;
+ return {lowerHigh:recentHigh<oldHigh&&b.high<oldHigh,maPressure:b.high>=ma10&&b.close<ma10,priorLowBroken:b.close<priorLow,giveback:give!==null&&give>=.6,priorLow,ma10};
+}
 function r332Rebound(bars,position){
  if(!Array.isArray(bars)||!Number.isInteger(position)||position<0||position>=bars.length)return null;
  const prefix=bars.slice(0,position+1);let start=prefix.length-1;
@@ -3447,13 +3456,13 @@ function r332Rebound(bars,position){
  const vols=a.slice(-20).map(x=>x.volume),volumeBaseline=vols.every(v=>Number.isFinite(v)&&v>0)?vols.reduce((t,v)=>t+v,0)/20:null;
  const div=r276Divergence(raw),recent=div.slice(-5).map((x,i)=>({x,date:raw[raw.length-Math.min(5,div.length)+i][0]})).filter(z=>z.x.bull.length||z.x.bear.length);
  const context=r339Context(a);
- return {risk:r348Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
+ return {structureEvidence:r359Structure(a),risk:r348Risk(a,context,s?s.dif-s.dea:null),divergence:recent,context,close:b.close,initial,strong,structure,low:b.low,m5,m10,m20,atr,kd,macd,rsi,volumeBaseline,kdGap:s?s.k-s.d:null,macdGap:s?s.dif-s.dea:null};
 }
 function r332ReboundHTML(bars,position,unit="點",etf=false){
  const r=r332Rebound(bars,position);if(!r)return '<small>隔日預判：至少需20根連續有效歷史日K</small>';
  const snap=(v,down,strict)=>{const how=down?'down':'up',kind=etf?'etf':'stock',date=bars[position].date;const get=x=>unit==='元'?r164Snap(x,how,kind,date):Math.round((down?Math.floor(x*100+1e-8):Math.ceil(x*100-1e-8)))/100;let p=get(v);if(strict&&p!==null&&Math.abs(p-v)<1e-8)p=get(v+(down?-1:1)*.000001);return p;};
  const line=(label,v,color,down=false,strict=false)=>{if(!Number.isFinite(v)||v<=0)return `<span>${label} —</span>`;const p=snap(v,down,strict);if(p===null||p<=0)return `<span>${label} —</span>`;const d=p-r.close;return `<span style="color:${color}">${label} <b>${p.toFixed(2)}</b> (${d>=0?'+':''}${d.toFixed(2)}${unit}／${d>=0?'+':''}${(d/r.close*100).toFixed(2)}%)</span>`;};
- return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${r.risk?`<span style="color:${['#aab7c5','#ffd36e','#e9a05b','#48d2a0'][r.risk.level]}">${r.risk.label} ${r.risk.score}/6${r.risk.ready?'':'（指標暖機）'}</span>`:''}${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0',true,true)}${line(r.kdGap===null?'KD資料不足':r.kdGap>0?'KD死亡交叉界線':r.kdGap<0?'KD黃金交叉界線':'KD雙線重合界線',r.kd,'#ffd36e',r.kdGap>0,true)}${line(r.macdGap===null?'MACD資料不足':r.macdGap>0?'MACD翻綠界線':r.macdGap<0?'MACD翻紅界線':'MACD零軸界線',r.macd,'#ffd36e',r.macdGap>0,true)}<small style="width:100%">RSI14（Wilder） ${r.rsi.toFixed(1)}｜${r.volumeBaseline===null?'成交量不足，不確認量價':'近20日均量 '+Math.round(r.volumeBaseline).toLocaleString('zh-TW')}｜DMI ${r.context.pdi.toFixed(1)}/${r.context.mdi.toFixed(1)}｜ADX ${r.context.adx===null?'暖機中':r.context.adx.toFixed(1)}｜布林中軌 ${r.context.mid.toFixed(2)}｜${r.close<r.context.lower?'低於下軌':r.close>r.context.upper?'高於上軌':'通道內'}｜${r.divergence.length?r.divergence.map(z=>z.date+'確認 '+[z.x.bull.length?z.x.bull.join('/')+'底背離':'',z.x.bear.length?z.x.bear.join('/')+'頂背離':''].filter(Boolean).join('、')).join('；'):'近5日無已確認背離'}｜ATR短線情境，非反轉確認；KD假設隔日高低未擴張；交叉須嚴格高於／低於理論界線；量價另核。</small></div>`;
+ return `<div style="border-top:1px solid #526579;margin-top:4px;padding-top:4px;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px"><b style="width:100%">隔日收盤情境｜${bars[position].date} 基準</b>${r.risk?`<span style="color:${['#aab7c5','#ffd36e','#e9a05b','#48d2a0'][r.risk.level]}">${r.risk.label} ${r.risk.score}/6${r.risk.ready?'':'（指標暖機）'}</span>`:''}${r.structureEvidence?(()=>{const e=r.structureEvidence,t=[e.lowerHigh?'近兩段高點降低':'',e.maPressure?'MA10上攻未守':'',e.priorLowBroken?'收破前5日低點':'',e.giveback?'漲幅回吐≥60%':''].filter(Boolean);return t.length?`<small style="width:100%;color:#e9a05b">結構警訊：${t.join('、')}（非急跌預測）</small>`:'';})():''}${line('初彈觀察',r.initial,'#ffd36e')}${line('較強反彈觀察',r.strong,'#ff888c')}${line('中期結構壓力',r.structure,'#ff888c')}${line('跌破警戒',r.low,'#48d2a0',true,true)}${line(r.kdGap===null?'KD資料不足':r.kdGap>0?'KD死亡交叉界線':r.kdGap<0?'KD黃金交叉界線':'KD雙線重合界線',r.kd,'#ffd36e',r.kdGap>0,true)}${line(r.macdGap===null?'MACD資料不足':r.macdGap>0?'MACD翻綠界線':r.macdGap<0?'MACD翻紅界線':'MACD零軸界線',r.macd,'#ffd36e',r.macdGap>0,true)}<small style="width:100%">RSI14（Wilder） ${r.rsi.toFixed(1)}｜${r.volumeBaseline===null?'成交量不足，不確認量價':'近20日均量 '+Math.round(r.volumeBaseline).toLocaleString('zh-TW')}｜DMI ${r.context.pdi.toFixed(1)}/${r.context.mdi.toFixed(1)}｜ADX ${r.context.adx===null?'暖機中':r.context.adx.toFixed(1)}｜布林中軌 ${r.context.mid.toFixed(2)}｜${r.close<r.context.lower?'低於下軌':r.close>r.context.upper?'高於上軌':'通道內'}｜${r.divergence.length?r.divergence.map(z=>z.date+'確認 '+[z.x.bull.length?z.x.bull.join('/')+'底背離':'',z.x.bear.length?z.x.bear.join('/')+'頂背離':''].filter(Boolean).join('、')).join('；'):'近5日無已確認背離'}｜ATR短線情境，非反轉確認；KD假設隔日高低未擴張；交叉須嚴格高於／低於理論界線；量價另核。</small></div>`;
 }
 function r200CrossState(prev,now){const sign=v=>Math.abs(v)<1e-8?0:Math.sign(v);const a=sign(prev),b=sign(now);return b>0&&a<=0?'黃金交叉':b<0&&a>=0?'死亡交叉':b>0?'多方持續':b<0?'空方持續':'雙線重合';}
 function r200KDScenario(s,lo,hi){
@@ -7845,7 +7854,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R358-20261212-candle-audit';
+ const BUILD_ID='R359-20261213-structure-evidence';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
