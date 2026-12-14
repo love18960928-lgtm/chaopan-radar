@@ -1,4 +1,4 @@
-name: 盤後資料自動補救 R360
+name: 盤後資料自動補救 R361
 on:
   workflow_dispatch:
   push:
@@ -6,7 +6,7 @@ on:
     paths: ['.github/workflows/eod-recovery-r360.yml']
   schedule:
     - cron: '53 9,11,14,15 * * 1-5'
-    - cron: '33 0 * * 2-6'
+    - cron: '33 0 * * 1-6'
 permissions:
   contents: read
   actions: write
@@ -44,20 +44,27 @@ jobs:
           checks={
               'taiex-daily.yml':[day('taiex-daily')],
               'otc-daily-r323.yml':[day('otc-daily')],
-              'eod-radar.yml':[day('radar'),day('universe')],
+              'eod-radar.yml':[day('radar'),day('universe')]+[read(n).get('marketAsOf',{}).get(k) for n in ('radar','universe') for k in ('上市','上櫃')],
               'etf-daily.yml':[day('etf-daily')],
               'market-intel-retry-r238.yml':[day('market-intel'),nested('indices','taiex','date'),nested('indices','otc','date'),nested('institutional','listed','date')],
           }
+          def current(value,target,today):
+              try:
+                  return dt.date.fromisoformat(target)<=dt.date.fromisoformat(value)<=today
+              except (TypeError,ValueError): return False
           errors=[]
           for workflow, dates in checks.items():
-              if all(isinstance(d,str) and d==target for d in dates):
+              if all(current(d,target,now.date()) for d in dates):
                   print(workflow,'current',dates); continue
               print(workflow,'needs check',dates,'weekday target',target)
               try:
                   runs=json.loads(subprocess.check_output(['gh','run','list','--workflow',workflow,'--branch','main','--limit','20','--json','status'],text=True))
                   if any(r['status'] not in ('completed',) for r in runs):
                       print('Already active; skip duplicate'); continue
-                  subprocess.run(['gh','workflow','run',workflow,'--ref','main'],check=True)
+                  args=['gh','workflow','run',workflow,'--ref','main']
+                  field={'eod-radar.yml':'expected_trade_date','etf-daily.yml':'expected_date','taiex-daily.yml':'expected_date'}.get(workflow)
+                  if field: args+=['-f',field+'='+target]
+                  subprocess.run(args,check=True)
               except (subprocess.CalledProcessError,ValueError) as exc:
                   errors.append(workflow); print('Dispatch failed:',exc)
           if errors: raise SystemExit('Failed dispatch: '+', '.join(errors))
