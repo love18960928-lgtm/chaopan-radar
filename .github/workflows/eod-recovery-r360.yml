@@ -1,0 +1,64 @@
+name: 盤後資料自動補救 R360
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/eod-recovery-r360.yml']
+  schedule:
+    - cron: '53 9,11,14,15 * * 1-5'
+    - cron: '33 0 * * 2-6'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: eod-recovery-r360
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Check dates and dispatch missing workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, json, subprocess, os
+          from pathlib import Path
+          now=dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+          target=now.date() if now.hour>=15 else now.date()-dt.timedelta(days=1)
+          while target.weekday()>=5: target-=dt.timedelta(days=1)
+          target=target.isoformat()
+          def read(name):
+              try: return json.loads(Path('data',name+'.json').read_text())
+              except (OSError,ValueError): return {}
+          def day(name): return read(name).get('asOf')
+          m=read('market-intel')
+          def nested(*keys):
+              v=m
+              for k in keys: v=v.get(k,{}) if isinstance(v,dict) else {}
+              return v if isinstance(v,str) else None
+          checks={
+              'taiex-daily.yml':[day('taiex-daily')],
+              'otc-daily-r323.yml':[day('otc-daily')],
+              'eod-radar.yml':[day('radar'),day('universe')],
+              'etf-daily.yml':[day('etf-daily')],
+              'market-intel-retry-r238.yml':[day('market-intel'),nested('indices','taiex','date'),nested('indices','otc','date'),nested('institutional','listed','date')],
+          }
+          errors=[]
+          for workflow, dates in checks.items():
+              if all(isinstance(d,str) and d==target for d in dates):
+                  print(workflow,'current',dates); continue
+              print(workflow,'needs check',dates,'weekday target',target)
+              try:
+                  runs=json.loads(subprocess.check_output(['gh','run','list','--workflow',workflow,'--branch','main','--limit','20','--json','status'],text=True))
+                  if any(r['status'] not in ('completed',) for r in runs):
+                      print('Already active; skip duplicate'); continue
+                  subprocess.run(['gh','workflow','run',workflow,'--ref','main'],check=True)
+              except (subprocess.CalledProcessError,ValueError) as exc:
+                  errors.append(workflow); print('Dispatch failed:',exc)
+          if errors: raise SystemExit('Failed dispatch: '+', '.join(errors))
+          PY
