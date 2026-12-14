@@ -1,4 +1,4 @@
-name: 盤後資料自動補救 R361
+name: 盤後資料自動補救 R362
 on:
   workflow_dispatch:
   push:
@@ -35,7 +35,12 @@ jobs:
           def read(name):
               try: return json.loads(Path('data',name+'.json').read_text())
               except (OSError,ValueError): return {}
-          def day(name): return read(name).get('asOf')
+          def day(name):
+              d=read(name)
+              if name in ('taiex-daily','otc-daily'):
+                  bars=d.get('bars') or []
+                  if not bars or not isinstance(bars[-1],list) or not bars[-1] or bars[-1][0]!=d.get('asOf'): return None
+              return d.get('asOf')
           m=read('market-intel')
           def nested(*keys):
               v=m
@@ -52,11 +57,14 @@ jobs:
               try:
                   return dt.date.fromisoformat(target)<=dt.date.fromisoformat(value)<=today
               except (TypeError,ValueError): return False
+          stock_ready=all(current(d,target,now.date()) for d in checks['eod-radar.yml'])
           errors=[]
           for workflow, dates in checks.items():
               if all(current(d,target,now.date()) for d in dates):
                   print(workflow,'current',dates); continue
               print(workflow,'needs check',dates,'weekday target',target)
+              if workflow=='market-intel-retry-r238.yml' and not stock_ready:
+                  print('Wait for matching stock snapshot; next recovery will retry'); continue
               try:
                   runs=json.loads(subprocess.check_output(['gh','run','list','--workflow',workflow,'--branch','main','--limit','20','--json','status'],text=True))
                   if any(r['status'] not in ('completed',) for r in runs):
