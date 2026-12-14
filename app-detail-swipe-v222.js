@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R363-20261214-period-integrity */
+/* CHAOPAN_RADAR_BUILD: R364-20261215-calendar-audit */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4460,7 +4460,7 @@ function r357CandleAudit(raw,sessions=[]){
    }
    // Prioritize cross failures/warnings above other candle observations.
    marks.sort((x,y)=>(/金叉|死叉/.test(y.t)?1:0)-(/金叉|死叉/.test(x.t)?1:0));
-   out.set(date,{date,flags,marks,follow,volumeRatio:vr,calendarVerified:idx.has(date)&&idx.has(a[i-34][0])&&idx.get(date)-idx.get(a[i-34][0])===34});
+   out.set(date,{date,flags,marks,follow,volumeRatio:vr,calendarVerified:a.slice(0,i+1).every((b,j)=>idx.has(b[0])&&(j===0||idx.get(b[0])===idx.get(a[j-1][0])+1))});
   }seg=[];
  };
  for(const b of raw||[]){const p=seg.at(-1);if(!Array.isArray(b)||!b.slice(1,5).every(r194ValidPrice)||b.length<5||!r211HoldingDate(b[0])||b[2]<Math.max(b[1],b[4])||b[3]>Math.min(b[1],b[4])){flush();continue;}
@@ -7855,7 +7855,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R363-20261214-period-integrity';
+ const BUILD_ID='R364-20261215-calendar-audit';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
