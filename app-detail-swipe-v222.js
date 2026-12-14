@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R362-20261214-context-guards */
+/* CHAOPAN_RADAR_BUILD: R363-20261214-period-integrity */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4382,12 +4382,13 @@ function r277IndexPeriods(raw,date,sessions){
   const done=rows.filter(g=>g.status==='已核對');
   const tail=done.slice(-5), last=tail.at(-1);
   const recent=rows.slice(period==='day'?-5:-6,period==='day'?undefined:-1);
-  // R289: require five consecutive verified periods, not a gap-free unrelated past.
+  // R363: fail closed on missing sessions in supplied index history.
   const expectedKeys=Array.isArray(sessions)?[...new Set(sessions.filter(d=>d<=date).map(d=>r264PeriodKey(d,period)))]:[];
   const keys=expectedKeys.slice(period==='day'?-5:-6,period==='day'?undefined:-1);
-  const valid=x.ok&&recent.length===5&&keys.length===5&&recent.every((g,i)=>g.status==='已核對'&&g.key===keys[i]);
-  const ma=valid?tail.reduce((sum,g)=>sum+g.c,0)/5:null;
-  return {period,count:done.length,date:last?.last||null,trend:!valid?'資料不足':last.c>ma?'偏多':last.c<ma?'偏空':'持平'};
+  const valid=x.ok&&!x.missingSessions?.length&&recent.length===5&&keys.length===5&&recent.every((g,i)=>g.status==='已核對'&&g.key===keys[i]);
+  const ma=valid?recent.reduce((sum,g)=>sum+g.c,0)/5:null;
+  const verifiedLast=valid?recent.at(-1):null;
+  return {period,count:done.length,date:verifiedLast?.last||null,trend:!valid?'資料不足':verifiedLast.c>ma?'偏多':verifiedLast.c<ma?'偏空':'持平'};
  });
 }
 function r277PeriodMarkup(raw,date){
@@ -7854,7 +7855,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R362-20261214-context-guards';
+ const BUILD_ID='R363-20261214-period-integrity';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
