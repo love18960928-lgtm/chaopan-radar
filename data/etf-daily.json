@@ -9161,7 +9161,12 @@
         "totalNetShares": -256511531
       },
       "fundTaxId": "88330879",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-15",
+        "nav": 25.74,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     },
     {
