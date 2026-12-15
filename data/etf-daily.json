@@ -10788,7 +10788,12 @@
         "nextExPending": null
       },
       "fundTaxId": "88399314",
-      "navDetail": null
+      "navDetail": {
+        "date": "2026-12-15",
+        "nav": 21.66,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      }
     },
     {
       "code": "00940",
