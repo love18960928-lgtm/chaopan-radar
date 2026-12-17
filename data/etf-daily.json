@@ -1055,7 +1055,17 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 64224874,
+        "trustNetShares": 0,
+        "dealerNetShares": 9121114,
+        "dealerOwnNetShares": 394000,
+        "dealerHedgeNetShares": 8727114,
+        "totalNetShares": 73345988
+      },
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-03",
@@ -1081,7 +1091,12 @@
         "nextExPending": "2026-12-02"
       },
       "fundTaxId": "00682450",
-      "navDetail": null
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 6.45,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      }
     },
     {
       "code": "0050",
@@ -2693,9 +2708,24 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 8559981,
+        "trustNetShares": 2760000,
+        "dealerNetShares": 9399275,
+        "dealerOwnNetShares": 7029263,
+        "dealerHedgeNetShares": 2370012,
+        "totalNetShares": 20719256
+      },
       "fundTaxId": "98764389",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 89.55,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     },
     {
@@ -4308,7 +4338,17 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 4352953,
+        "trustNetShares": 0,
+        "dealerNetShares": -7569586,
+        "dealerOwnNetShares": 92355,
+        "dealerHedgeNetShares": -7661941,
+        "totalNetShares": -3216633
+      },
       "distributionDetail": {
         "latest": {
           "exDate": "2026-10-22",
@@ -4328,7 +4368,12 @@
         "nextExPending": null
       },
       "fundTaxId": "48966213",
-      "navDetail": null
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 45.23,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      }
     },
     {
       "code": "006208",
@@ -5940,9 +5985,24 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 1286253,
+        "trustNetShares": 0,
+        "dealerNetShares": 1193109,
+        "dealerOwnNetShares": -259000,
+        "dealerHedgeNetShares": 1452109,
+        "totalNetShares": 2479362
+      },
       "fundTaxId": "31840182",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 201.49,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     },
     {
@@ -7555,9 +7615,24 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 826719,
+        "trustNetShares": 0,
+        "dealerNetShares": -11476381,
+        "dealerOwnNetShares": -320000,
+        "dealerHedgeNetShares": -11156381,
+        "totalNetShares": -10649662
+      },
       "fundTaxId": "88090913",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 27.65,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     },
     {
@@ -9170,9 +9245,24 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 6842005,
+        "trustNetShares": -600000,
+        "dealerNetShares": -3661484,
+        "dealerOwnNetShares": 3447789,
+        "dealerHedgeNetShares": -7109273,
+        "totalNetShares": 2580521
+      },
       "fundTaxId": "88330879",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 25.51,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     },
     {
@@ -10785,7 +10875,17 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 6585155,
+        "trustNetShares": 0,
+        "dealerNetShares": 1632775,
+        "dealerOwnNetShares": 182000,
+        "dealerHedgeNetShares": 1450775,
+        "totalNetShares": 8217930
+      },
       "distributionDetail": {
         "latest": {
           "exDate": "2026-10-21",
@@ -10805,7 +10905,12 @@
         "nextExPending": null
       },
       "fundTaxId": "88399314",
-      "navDetail": null
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 22.53,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      }
     },
     {
       "code": "00940",
@@ -12417,7 +12522,17 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": 3362861,
+        "trustNetShares": 0,
+        "dealerNetShares": 818723,
+        "dealerOwnNetShares": -3000,
+        "dealerHedgeNetShares": 821723,
+        "totalNetShares": 4181584
+      },
       "distributionDetail": {
         "latest": {
           "exDate": "2026-10-07",
@@ -12437,7 +12552,12 @@
         "nextExPending": null
       },
       "fundTaxId": "93176257",
-      "navDetail": null
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 11.18,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      }
     },
     {
       "code": "00981A",
@@ -14049,9 +14169,24 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": null,
+      "institutional": {
+        "date": "2026-12-17",
+        "source": "TWSE T86",
+        "unit": "shares",
+        "foreignNetShares": -28068629,
+        "trustNetShares": 0,
+        "dealerNetShares": 5237314,
+        "dealerOwnNetShares": 5635072,
+        "dealerHedgeNetShares": -397758,
+        "totalNetShares": -22831315
+      },
       "fundTaxId": "00583395",
-      "navDetail": null,
+      "navDetail": {
+        "date": "2026-12-17",
+        "nav": 21.21,
+        "source": "SITCA open data 11109/160547",
+        "currency": "TWD"
+      },
       "distributionDetail": null
     }
   ],
