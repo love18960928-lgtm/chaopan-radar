@@ -1,4 +1,4 @@
-name: 盤後資料自動補救 R362
+name: 盤後資料自動補救 R370
 on:
   workflow_dispatch:
   push:
@@ -26,7 +26,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          import datetime as dt, json, subprocess, os
+          import datetime as dt, json, subprocess, os, hashlib, urllib.request, time
           from pathlib import Path
           now=dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
           target=now.date() if now.hour>=15 else now.date()-dt.timedelta(days=1)
@@ -46,11 +46,15 @@ jobs:
               v=m
               for k in keys: v=v.get(k,{}) if isinstance(v,dict) else {}
               return v if isinstance(v,str) else None
+          etf=read('etf-daily')
+          etf_rows={r.get('code'):r for r in etf.get('rows',[]) if isinstance(r,dict)}
+          codes=read('etf-watchlist').get('codes') or []
+          etf_dates=[etf_rows.get(code,{}).get('latestDate') for code in codes] if codes else [None]
           checks={
               'taiex-daily.yml':[day('taiex-daily')],
               'otc-daily-r323.yml':[day('otc-daily')],
               'eod-radar.yml':[day('radar'),day('universe')]+[read(n).get('marketAsOf',{}).get(k) for n in ('radar','universe') for k in ('上市','上櫃')],
-              'etf-daily.yml':[day('etf-daily')],
+              'etf-daily.yml':[day('etf-daily')]+etf_dates,
               'market-intel-retry-r238.yml':[day('market-intel'),nested('indices','taiex','date'),nested('indices','otc','date'),nested('institutional','listed','date')],
           }
           def current(value,target,today):
@@ -60,7 +64,17 @@ jobs:
           stock_ready=all(current(d,target,now.date()) for d in checks['eod-radar.yml'])
           errors=[]
           for workflow, dates in checks.items():
-              if all(current(d,target,now.date()) for d in dates):
+              ready=all(current(d,target,now.date()) for d in dates)
+              publish_only=False
+              if ready and workflow=='otc-daily-r323.yml':
+                  # The branch can be current while Pages is stale. Compare actual bytes.
+                  try:
+                      path='data/otc-daily.json'
+                      req=urllib.request.Request('https://love18960928-lgtm.github.io/chaopan-radar/'+path+'?r370='+str(time.time_ns()),headers={'Cache-Control':'no-cache','User-Agent':'Chaopan-R370'})
+                      with urllib.request.urlopen(req,timeout=15) as response: live=response.read(10_000_001)
+                      publish_only=hashlib.sha256(live).digest()!=hashlib.sha256(Path(path).read_bytes()).digest()
+                  except (OSError,ValueError): publish_only=True
+              if ready and not publish_only:
                   print(workflow,'current',dates); continue
               print(workflow,'needs check',dates,'weekday target',target)
               if workflow=='market-intel-retry-r238.yml' and not stock_ready:
@@ -70,8 +84,9 @@ jobs:
                   if any(r['status'] not in ('completed',) for r in runs):
                       print('Already active; skip duplicate'); continue
                   args=['gh','workflow','run',workflow,'--ref','main']
-                  field={'eod-radar.yml':'expected_trade_date','etf-daily.yml':'expected_date','taiex-daily.yml':'expected_date'}.get(workflow)
+                  field={'eod-radar.yml':'expected_trade_date','etf-daily.yml':'expected_date','taiex-daily.yml':'expected_date','otc-daily-r323.yml':'expected_date'}.get(workflow)
                   if field: args+=['-f',field+'='+target]
+                  if publish_only: args+=['-f','publish_only=true']
                   subprocess.run(args,check=True)
               except (subprocess.CalledProcessError,ValueError) as exc:
                   errors.append(workflow); print('Dispatch failed:',exc)
