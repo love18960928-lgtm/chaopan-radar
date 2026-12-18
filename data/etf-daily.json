@@ -1071,7 +1071,7 @@
           "exDate": "2026-11-03",
           "payDate": "2026-11-27",
           "amount": 0.138,
-          "source": "TWSE announcement 2026-10-30"
+          "source": "SITCA open data 11109/160547"
         },
         "history": [
           {
@@ -1084,7 +1084,7 @@
             "exDate": "2026-11-03",
             "payDate": "2026-11-27",
             "amount": 0.138,
-            "source": "TWSE announcement 2026-10-30"
+            "source": "SITCA open data 11109/160547"
           }
         ],
         "conflictDates": [],
@@ -6003,7 +6003,24 @@
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
       },
-      "distributionDetail": null
+      "distributionDetail": {
+        "latest": {
+          "exDate": "2026-11-17",
+          "payDate": "2026-12-10",
+          "amount": 3.88,
+          "source": "SITCA open data 11109/160547"
+        },
+        "history": [
+          {
+            "exDate": "2026-11-17",
+            "payDate": "2026-12-10",
+            "amount": 3.88,
+            "source": "SITCA open data 11109/160547"
+          }
+        ],
+        "conflictDates": [],
+        "nextExPending": null
+      }
     },
     {
       "code": "00878",
@@ -7633,7 +7650,24 @@
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
       },
-      "distributionDetail": null
+      "distributionDetail": {
+        "latest": {
+          "exDate": "2026-11-17",
+          "payDate": "2026-12-11",
+          "amount": 1.25,
+          "source": "SITCA open data 11109/160547"
+        },
+        "history": [
+          {
+            "exDate": "2026-11-17",
+            "payDate": "2026-12-11",
+            "amount": 1.25,
+            "source": "SITCA open data 11109/160547"
+          }
+        ],
+        "conflictDates": [],
+        "nextExPending": null
+      }
     },
     {
       "code": "00919",
@@ -10888,8 +10922,8 @@
       },
       "distributionDetail": {
         "latest": {
-          "exDate": "2026-10-21",
-          "payDate": "2026-11-16",
+          "exDate": "2026-11-18",
+          "payDate": "2026-12-14",
           "amount": 0.38,
           "source": "SITCA open data 11109/160547"
         },
@@ -10897,6 +10931,12 @@
           {
             "exDate": "2026-10-21",
             "payDate": "2026-11-16",
+            "amount": 0.38,
+            "source": "SITCA open data 11109/160547"
+          },
+          {
+            "exDate": "2026-11-18",
+            "payDate": "2026-12-14",
             "amount": 0.38,
             "source": "SITCA open data 11109/160547"
           }
@@ -12535,9 +12575,9 @@
       },
       "distributionDetail": {
         "latest": {
-          "exDate": "2026-10-07",
-          "payDate": "2026-11-02",
-          "amount": 0.055,
+          "exDate": "2026-11-10",
+          "payDate": "2026-12-01",
+          "amount": 0.06,
           "source": "SITCA open data 11109/160547"
         },
         "history": [
@@ -12545,6 +12585,12 @@
             "exDate": "2026-10-07",
             "payDate": "2026-11-02",
             "amount": 0.055,
+            "source": "SITCA open data 11109/160547"
+          },
+          {
+            "exDate": "2026-11-10",
+            "payDate": "2026-12-01",
+            "amount": 0.06,
             "source": "SITCA open data 11109/160547"
           }
         ],
