@@ -1,4 +1,4 @@
-name: 盤後資料自動補救 R370
+name: 盤後資料自動補救 R373
 on:
   workflow_dispatch:
   push:
@@ -46,6 +46,17 @@ jobs:
               v=m
               for k in keys: v=v.get(k,{}) if isinstance(v,dict) else {}
               return v if isinstance(v,str) else None
+          # R373: a current headline date does not prove both markets' auxiliary feeds arrived.
+          def feed_day(source,section,market):
+              if nested('sources',source,'status') not in ('ok','retained'):
+                  return None
+              rows=m.get(section,{})
+              if not isinstance(rows,dict): return None
+              values=[v for k,v in rows.items() if k.startswith(market+'-')]
+              day=m.get('asOf')
+              if not values or not isinstance(day,str) or not all(isinstance(v,dict) and v.get('date')==day for v in values):
+                  return None
+              return day
           etf=read('etf-daily')
           etf_rows={r.get('code'):r for r in etf.get('rows',[]) if isinstance(r,dict)}
           codes=read('etf-watchlist').get('codes') or []
@@ -55,7 +66,10 @@ jobs:
               'otc-daily-r323.yml':[day('otc-daily')],
               'eod-radar.yml':[day('radar'),day('universe')]+[read(n).get('marketAsOf',{}).get(k) for n in ('radar','universe') for k in ('上市','上櫃')],
               'etf-daily.yml':[day('etf-daily')]+etf_dates,
-              'market-intel-retry-r238.yml':[day('market-intel'),nested('indices','taiex','date'),nested('indices','otc','date'),nested('institutional','listed','date')],
+              'market-intel-retry-r238.yml':[day('market-intel'),nested('indices','taiex','date'),nested('indices','otc','date'),nested('institutional','listed','date'),
+                  feed_day('twse_t86','stocks','上市'),feed_day('tpex','stocks','上櫃'),
+                  feed_day('twse_margin','margin','上市'),feed_day('tpex_margin','margin','上櫃'),
+                  nested('marginCoverage','date')],
           }
           def current(value,target,today):
               try:
