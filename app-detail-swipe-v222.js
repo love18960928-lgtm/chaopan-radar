@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R373-20261218-turn-evidence */
+/* CHAOPAN_RADAR_BUILD: R374-20261218-breakout-integrity */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -673,7 +673,10 @@ function r245StarEventOK(c,phase){
  const sample=bars.slice(i-1),iso=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(Date.parse(x+'T00:00:00Z')).toISOString().slice(0,10)===x;
  if(!sample.every((b,j)=>r129ValidCandle(b)&&iso(b[0])&&(!j||b[0]>sample[j-1][0])))return false;
  if(r228Number(c.close)!==Number(sample.at(-1)[4]))return false;
- if(!(Number(sample[0][4])<=level&&Number(sample[1][4])>level)||sample.slice(1).some(b=>Number(b[4])<level))return false;
+ // R374: the same original neckline AND signal-candle low protect the event.
+ if(!(Number(sample[0][4])<=level&&Number(sample[1][4])>level)||sample.slice(1).some(b=>Number(b[5])<=0)||sample.slice(2).some(b=>Number(b[4])<level||Number(b[4])<Number(sample[1][3])))return false;
+ const sessions=r214Sessions?.dates;
+ if(Array.isArray(sessions)&&sessions.length){const first=sessions.indexOf(sample[0][0]);if(first<0||sample.some((b,j)=>sessions[first+j]!==b[0]))return false;}
  if(days<=4&&!r209EventConsistency(c,['','first','second','third','fourth'][days]).ok)return false;
  return true;
 }
@@ -7992,7 +7995,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R373-20261218-turn-evidence';
+ const BUILD_ID='R374-20261218-breakout-integrity';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
