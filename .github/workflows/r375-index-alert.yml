@@ -1,0 +1,50 @@
+name: 加權空頭手機警報 (R375)
+on:
+  workflow_dispatch:
+    inputs:
+      test_push:
+        description: '只發送手機測試通知，不變更市場警報狀態'
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ['加權指數盤後自動更新 (R193)']
+    types: [completed]
+    branches: [main]
+  schedule:
+    # Taiwan 15:40, 17:40, 19:40, 22:40; next morning 08:40 retry.
+    - cron: '40 7,9,11,14 * * 1-5'
+    - cron: '40 0 * * 2-6'
+permissions:
+  contents: write
+concurrency:
+  group: radar-index-alert-r375
+  cancel-in-progress: false
+jobs:
+  index-alert:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install Web Push sender
+        env:
+          HAS_WEB_PUSH: ${{ secrets.RADAR_WEB_PUSH_JSON != '' }}
+        if: env.HAS_WEB_PUSH == 'true'
+        run: npm install --prefix "$RUNNER_TEMP/r375-push" --ignore-scripts --no-audit --no-fund web-push@3.6.7
+      - name: Evaluate verified close and deliver new risk alert
+        env:
+          RADAR_WEB_PUSH_JSON: ${{ secrets.RADAR_WEB_PUSH_JSON }}
+          NTFY_URL: ${{ secrets.RADAR_NTFY_URL }}
+          NTFY_TOKEN: ${{ secrets.RADAR_NTFY_TOKEN }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          TEST_PUSH: ${{ inputs.test_push == true }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export NODE_PATH="$RUNNER_TEMP/r375-push/node_modules"
+          node scripts/notify_index_r375.js
