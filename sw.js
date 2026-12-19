@@ -1,8 +1,8 @@
 'use strict';
 // V3.1.1-r44-index-regime-20261020 network-first shell: network-first app shell; preserve existing EOD snapshot cache.
 // This helps recover from older cache-first service workers after a successful GitHub Pages deploy.
-const STATIC = 'chaopan-static-r374-20261218-breakout-integrity';
-const CORE = ["./index.html", "./phase-regime-v307.js?v=20261016-v307", "./rank-lenses-v308.js?v=20261016-v308", "./institutional-amount-v312.js?v=20261019-r19", "./radar-extras-v311.js?v=20261018-v311-r15", "./trade-desk-v310.js?v=20261018-v311-r15", "./trade-guidance-v311.js?v=20261018-v311-r15", "./market-intel-v311.js?v=r374-20261218-breakout-integrity", "./stock-stage-v318.js?v=20261019-r31-trend-watch", "./maintrend_strategy_v320.js?v=20261019-r20", "./sector-stage-v325.js?v=20261027-combined-guard2", "./battle-six-v138.js?v=r45-trade-guard-20261107", "./portfolio-manager-v140.js?v=r44-1-import-date-audit", "./tomorrow-radar-v110.js?v=20261020-r42-liquidity-risk", "./investor-desk-v100.js?v=20261020-r44-5-investor", "./market-regime-v100.js?v=20261020-r44-4-market-compare", "./app-detail-swipe-v222.js?v=r374-20261218-breakout-integrity", "./app.css?v=20261031-remove-three-low", "./mobile-overflow-fix.css?v=20261024-1", "./manifest.webmanifest", "./assets/icon-192.png"];
+const STATIC = 'chaopan-static-r375-20261219-index-alert';
+const CORE = ["./index.html", "./index-risk-r375.js?v=r375-20261219", "./index-push-r375.js?v=r375-20261219", "./phase-regime-v307.js?v=20261016-v307", "./rank-lenses-v308.js?v=20261016-v308", "./institutional-amount-v312.js?v=20261019-r19", "./radar-extras-v311.js?v=20261018-v311-r15", "./trade-desk-v310.js?v=20261018-v311-r15", "./trade-guidance-v311.js?v=20261018-v311-r15", "./market-intel-v311.js?v=r375-20261219-index-alert", "./stock-stage-v318.js?v=20261019-r31-trend-watch", "./maintrend_strategy_v320.js?v=20261019-r20", "./sector-stage-v325.js?v=20261027-combined-guard2", "./battle-six-v138.js?v=r45-trade-guard-20261107", "./portfolio-manager-v140.js?v=r44-1-import-date-audit", "./tomorrow-radar-v110.js?v=20261020-r42-liquidity-risk", "./investor-desk-v100.js?v=20261020-r44-5-investor", "./market-regime-v100.js?v=20261020-r44-4-market-compare", "./app-detail-swipe-v222.js?v=r375-20261219-index-alert", "./app.css?v=20261031-remove-three-low", "./mobile-overflow-fix.css?v=20261024-1", "./manifest.webmanifest", "./assets/icon-192.png"];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -41,7 +41,7 @@ self.addEventListener('fetch', event => {
   }
 
   const isShell = request.mode === 'navigate' ||
-    /\/(index\.html|app\.css|mobile-overflow-fix\.css|app-detail-swipe-v222\.js|stock-stage-v318\.js|phase-regime-v307\.js|rank-lenses-v308\.js|trade-desk-v310\.js|trade-guidance-v311\.js|market-intel-v311\.js|radar-extras-v311\.js|institutional-amount-v312\.js|maintrend_strategy_v320\.js|sector-stage-v325\.js|tomorrow-radar-v100\.js|tomorrow-radar-v110\.js|battle-six-v138\.js|portfolio-manager-v140\.js|market-regime-v100\.js|investor-desk-v100\.js|manifest\.webmanifest)$/.test(url.pathname);
+    /\/(index\.html|index-risk-r375\.js|index-push-r375\.js|app\.css|mobile-overflow-fix\.css|app-detail-swipe-v222\.js|stock-stage-v318\.js|phase-regime-v307\.js|rank-lenses-v308\.js|trade-desk-v310\.js|trade-guidance-v311\.js|market-intel-v311\.js|radar-extras-v311\.js|institutional-amount-v312\.js|maintrend_strategy_v320\.js|sector-stage-v325\.js|tomorrow-radar-v100\.js|tomorrow-radar-v110\.js|battle-six-v138\.js|portfolio-manager-v140\.js|market-regime-v100\.js|investor-desk-v100\.js|manifest\.webmanifest)$/.test(url.pathname);
   if (!isShell) return;
 
   // Ask the server whether the app code changed; fall back to last working
@@ -72,5 +72,21 @@ self.addEventListener('fetch', event => {
       } catch (cacheError) { /* No offline copy. */ }
       throw err;
     }
+  })());
+});
+
+// R375: actual push service (runs even when no page is open).
+self.addEventListener('push',event=>{
+  let msg;try{msg=event.data?.json();}catch(_){msg=null;}
+  if(!msg||msg.kind!=='chaopan-index-alert'||typeof msg.title!=='string'||typeof msg.body!=='string')return;
+  const tag=typeof msg.tag==='string'?msg.tag.slice(0,80):'chaopan-index';
+  event.waitUntil(self.registration.showNotification(msg.title.slice(0,100),{body:msg.body.slice(0,700),tag,icon:'./assets/icon-192.png',data:{kind:'chaopan-index-alert'},renotify:false}));
+});
+self.addEventListener('notificationclick',event=>{
+  if(event.notification.data?.kind!=='chaopan-index-alert')return;
+  event.notification.close();
+  event.waitUntil((async()=>{const url=new URL('./',self.registration.scope).href;
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const existing=clients.find(c=>c.url.startsWith(url));if(existing){await existing.focus();return;}await self.clients.openWindow(url);
   })());
 });

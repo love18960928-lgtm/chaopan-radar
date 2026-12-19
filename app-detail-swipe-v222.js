@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R374-20261218-breakout-integrity */
+/* CHAOPAN_RADAR_BUILD: R375-20261219-index-alert */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -5748,9 +5748,27 @@ function r282HomeIndexQuote(bars,asOf){
  if(!a||!b||a[0]<String(asOf||'')||!(a[4]>0&&b[4]>0))return null;
  return {date:a[0],close:a[4],pct:(a[4]/b[4]-1)*100};
 }
+// R375: cache causal market-only regime history, shared with server alert engine.
+let r375Cache={raw:null,calendar:null,byDate:null};
+function r375Regime(raw,date){
+ if(!globalThis.ChaopanIndexRisk||!Array.isArray(raw)||!r214Sessions?.dates?.length)return null;
+ if(r375Cache.raw!==raw||r375Cache.calendar!==r214Sessions){
+  const sessions=r214Sessions.dates,first=sessions.indexOf(raw[0]?.[0]);
+  if(first<0||raw.some((b,i)=>b[0]!==sessions[first+i]))return null;
+  r375Cache={raw,calendar:r214Sessions,byDate:new Map(ChaopanIndexRisk.series(raw).filter(Boolean).map(x=>[x.date,x]))};
+ }
+ return r375Cache.byDate?.get(date)||null;
+}
+function r375RegimeHTML(r){
+ if(!r)return '<small>加權中期結構：歷史資料／交易日參考待核對</small>';
+ const f=x=>Number.isFinite(x)?x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'待補';
+ return `<div style="font-size:12px;line-height:1.65"><b style="color:${r.level===2?'#48d2a0':r.level===1?'#ffd36e':'#d7e6ed'}">${esc(r.label+'｜'+r.short)}${r.shock?'｜急跌警報':''}</b> <small>${esc(r.date)}・盤後</small><br><small>MA20 ${f(r.m20)}｜MA60 ${f(r.m60)}｜MA120 ${f(r.m120)}｜MA240 ${f(r.m240)}<br>距近60日最高收盤 ${r.draw60.toFixed(2)}%｜季線近5日變化 ${r.ma60Slope5.toFixed(2)}%｜量比 ${r.volRatio===null?'待核':r.volRatio.toFixed(2)+'倍'}${r.stall?'｜放量回吐警戒':''}<br>短線反彈不等於中期翻多；盤後觀察，非即時或交易指令。</small></div>`;
+}
+
 function r282PaintHomeIndex(){
- if(state.mode==='demo')return;
- const q=r282HomeIndexQuote(R166IndexDaily.getLatest(),state.payload?.asOf);
+ if(state.mode==='demo'){const card=document.querySelector('#r375IndexRegime');if(card)card.textContent='示範資料不產生大盤風險警報';return;}
+ const raw=R166IndexDaily.getLatest(),q=r282HomeIndexQuote(raw,state.payload?.asOf);
+ const regime=document.querySelector('#r375IndexRegime');if(regime)regime.innerHTML=r375RegimeHTML(q?r375Regime(raw,q.date):null);
  const el=document.querySelector('#intelMarket .intel-index');
  if(!q||!el||!el.querySelector('span')?.textContent.includes('加權指數'))return;
  const fmt=v=>v.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -6919,6 +6937,7 @@ const R168HomeIndex=(()=>{
     if(candleAudit)inspector.insertAdjacentHTML('beforeend',r357AuditHTML(candleAudit.get(b.date),b.close,stockStructure?.get(b.date)));
     else if(periodMode==='day')inspector.insertAdjacentHTML('beforeend','<small>逐根交叉追蹤待核對：'+esc(auditGate.reason)+'</small>');
     if(stockStructure?.has(b.date)){const q=stockStructure.get(b.date);inspector.insertAdjacentHTML('beforeend','<small>結構｜'+esc(r272SignalText(q))+'</small>');}
+    if(!asset&&!otc&&periodMode==='day')inspector.insertAdjacentHTML('beforeend',r375RegimeHTML(r375Regime(original,b.date)));
     if(auditGate.ok)inspector.insertAdjacentHTML('beforeend',r332ReboundHTML(bars,position,asset?'元':'點',asset?.assetType==='ETF'));
     selectedDate=b.date; const x=24+(chartWidth-89)*(i+.5)/shown.length;
     handle.setAttribute('cx',String(x));cross.setAttribute('x1',String(x));cross.setAttribute('x2',String(x));cross.setAttribute('y1','20');cross.setAttribute('y2',String(chartHeight-30));
@@ -7995,7 +8014,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R374-20261218-breakout-integrity';
+ const BUILD_ID='R375-20261219-index-alert';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
