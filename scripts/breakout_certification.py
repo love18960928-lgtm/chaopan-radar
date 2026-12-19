@@ -5,10 +5,12 @@ import datetime as dt
 
 
 def finite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
     try:
         number = float(value)
         return number if math.isfinite(number) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -43,44 +45,78 @@ def certify_row(row):
         return row
     if not isinstance(bars[-1], (list, tuple)) or len(bars[-1]) < 6 or not isinstance(row.get('date'), str) or bars[-1][0] != row['date']:
         return row  # missing source data must remain pending
-    row['breakoutEvent'] = {'level': level, 'initialDate': seq.get('initialDate'), 'source': 'breakoutSequence'}
-    if len(bars) < 21:
+    # R374: certifying the last candle alone can revive an already failed event.
+    # Require one explicit event date and phase, then inspect its whole path.
+    if row.get('possiblePriceAdjustment') is True:
         return row
-    today, yesterday = bars[-1], bars[-2]
-    # A duplicated or out-of-order final session cannot establish a new daily candle.
-    if not all(isinstance(b, (list, tuple)) and len(b) >= 6 for b in bars[-21:]):
+    initial = seq.get('initialDate')
+    if not isinstance(initial, str) or not initial:
         return row
-    dates = [str(b[0]) for b in bars[-21:]]
-    if dates != sorted(set(dates)) or any(not re.fullmatch(r'\d{4}-\d{2}-\d{2}', d) for d in dates):
+    starts = [i for i, bar in enumerate(bars)
+              if isinstance(bar, (list, tuple)) and bar and bar[0] == initial]
+    if len(starts) != 1:
+        return row
+    start = starts[0]
+    days = len(bars) - start
+    expected = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4}.get(phase)
+    if start < 20 or (expected is not None and days != expected) or (phase == 'fourth_plus' and days < 4):
+        return row
+    def supplied(obj, key):
+        return isinstance(obj, dict) and obj.get(key) is not None and obj.get(key) != ''
+    if isinstance(cycle, dict):
+        for key in ('initialDate', 'eventDate'):
+            if supplied(cycle, key) and cycle[key] != initial:
+                return row
+        if supplied(cycle, 'level'):
+            other = finite(cycle['level'])
+            if other is None or abs(other-level)>1e-8*max(1,level):
+                return row
+    for obj in (seq, cycle):
+        if supplied(obj, 'daysSinceFirst'):
+            age = finite(obj['daysSinceFirst'])
+            if age is None or age != days-1:
+                return row
+    sample = bars[start-20:]
+    if not all(isinstance(b, (list, tuple)) and len(b) >= 6 for b in sample):
+        return row
+    dates = [b[0] for b in sample]
+    if any(not isinstance(d,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',d) for d in dates):
+        return row
+    if dates != sorted(set(dates)):
         return row
     try:
-        # ISO-shaped strings such as 2026-02-30 are not real sessions.
-        for date in dates:
-            dt.date.fromisoformat(date)
+        for d in dates: dt.date.fromisoformat(d)
     except ValueError:
         return row
-    o, hi, lo, close, volume = (finite(today[i]) for i in (1, 2, 3, 4, 5))
-    prev_high = finite(yesterday[2])
-    prev_open, prev_low, prev_close = (finite(yesterday[i]) for i in (1, 3, 4))
-    volumes = [finite(b[5]) for b in bars[-21:-1]]
-    # Do not certify from corrupt historical OHLCV bars even if their volume looks valid.
-    for bar in bars[-21:-1]:
-        bo, bh, bl, bc = (finite(bar[i]) for i in (1, 2, 3, 4))
-        if any(v is None for v in (bo, bh, bl, bc)) or bl <= 0 or bh < max(bo, bc) or min(bo, bc) < bl:
+    candles = [tuple(finite(b[j]) for j in range(1,6)) for b in sample]
+    for bo,bh,bl,bc,bv in candles:
+        if any(v is None for v in (bo,bh,bl,bc,bv)) or bl<=0 or bh<max(bo,bc) or min(bo,bc)<bl or bv<0:
             return row
-    if any(v is None or v < 0 for v in volumes) or any(v is None for v in (o,hi,lo,close,volume,prev_high,prev_open,prev_low,prev_close)):
+    # Prior 20 sessions may contain actual zero volumes, but an event candle
+    # must have traded. Unknown/zero cannot establish a breakout or its age.
+    if any(x[4]<=0 for x in candles[20:]):
         return row
-    if not (hi >= max(o,close) and min(o,close) >= lo and hi >= lo and lo > 0 and volume >= 0
-            and prev_high >= max(prev_open,prev_close) and min(prev_open,prev_close) >= prev_low
-            and prev_low > 0):
+    first=candles[20]
+    if supplied(seq,'firstClose'):
+        v=finite(seq['firstClose'])
+        if v is None or abs(v-first[3])>1e-8*max(1,first[3]):
+            return row
+    if supplied(seq,'firstVolumeLots'):
+        v=finite(seq['firstVolumeLots'])
+        if v is None or v<=0 or abs(v-first[4])>.500001:
+            return row
+    o,hi,lo,close,volume=candles[-1]
+    prev_high=candles[-2][1]
+    volumes=[x[4] for x in candles[-21:-1]]
+    avg_volume=sum(volumes)/20
+    if avg_volume<=0:
         return row
-    avg_volume = sum(volumes) / len(volumes)
-    if avg_volume <= 0:
+    row_close=finite(row.get('close'))
+    if row_close is None or abs(row_close-close)>max(.00001,abs(close)*.000001):
         return row
-    # The universe row and its last OHLCV bar must describe the same close.
-    row_close = finite(row.get('close'))
-    if row_close is not None and abs(row_close - close) > max(0.00001, abs(close) * 0.000001):
-        return row
+    # Keep the verified identity even when this original event failed, so
+    # downstream cards can preserve historical failure instead of inventing a new event.
+    row['breakoutEvent']={'level':level,'initialDate':initial,'source':'breakoutSequence'}
     candle_range = hi - lo
     close_location = (close-lo)/candle_range if candle_range > 0 else 0.5
     upper_wick = (hi-max(o,close))/candle_range if candle_range > 0 else 0.0
@@ -89,12 +125,23 @@ def certify_row(row):
     row['breakoutVolumeRatio20'] = round(ratio, 3)
     row['breakoutCloseLocation'] = round(close_location, 3)
     row['breakoutUpperWickRatio'] = round(upper_wick, 3)
-    # A first breakout must CLOSE strictly above the event neckline.
-    # Subsequent candles may touch it without breaking the established event.
-    if close < level or (phase == 'first' and close <= level):
-        row['continuationEligible'] = False
-        row['breakoutQuality'] = 'invalid'
-        row['breakoutQualityReasons'] = ['收盤跌破固定頸線']
+    # Match the frontend's strict event semantics. An equal close after the
+    # first candle is a touch, not a breach; an intraday wick does not by itself fail it.
+    failures=[]
+    if candles[19][3]>level or first[3]<=level:
+        failures.append('原事件非首次收盤突破固定頸線')
+    for j,bar in enumerate(candles[21:],start=21):
+        if bar[3]<level:
+            failures.append('原事件曾收盤跌破固定頸線（'+dates[j]+'）')
+            break
+    for j,bar in enumerate(candles[21:],start=21):
+        if bar[3]<first[2]:
+            failures.append('原事件曾收盤跌破首次突破K棒低點（'+dates[j]+'）')
+            break
+    if failures:
+        row['continuationEligible']=False
+        row['breakoutQuality']='invalid'
+        row['breakoutQualityReasons']=failures
         return row
     reasons = []
     if close_location < 0.65: reasons.append('收盤位置未達K棒上方35%')
