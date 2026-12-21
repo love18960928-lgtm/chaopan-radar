@@ -2,7 +2,7 @@
    Uses only closed daily OHLCV. Thresholds are research heuristics, not probabilities. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ChaopanIndexRisk=api;})(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
- const VERSION='r375-index-regime-v1',finite=x=>typeof x==='number'&&Number.isFinite(x);
+ const VERSION='r376-index-regime-v2',finite=x=>typeof x==='number'&&Number.isFinite(x);
  const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
  const valid=(b,i,a)=>Array.isArray(b)&&b.length>=6&&dateOK(b[0])&&(!i||b[0]>a[i-1][0])&&b.slice(1,5).every(x=>finite(x)&&x>0)&&b[2]>=Math.max(b[1],b[3],b[4])&&b[3]<=Math.min(b[1],b[4])&&(b[5]===null||finite(b[5])&&b[5]>=0);
  function series(bars){
@@ -26,7 +26,12 @@
    const ret1=100*(c/p[4]-1),ret5=100*(c/bars[i-5][4]-1),draw60=100*(c/Math.max(...bars.slice(i-59,i+1).map(b=>b[4]))-1);
    const prior20=bars.slice(i-20,i),priorLow=Math.min(...prior20.map(b=>b[3])),prevHigh=p[2],vBase=prior20.every(b=>finite(b[5])&&b[5]>0)?prior20.reduce((t,b)=>t+b[5],0)/20:null;
    const volRatio=finite(v)&&v>0&&vBase?v/vBase:null,rsi=gain+loss?100*gain/(gain+loss):50;
-   const bear=c<m60&&m20<m60&&m60<ma(i-5,60)&&draw60<=-8;
+   // R376: -8% is the start threshold, not a release condition. A rolling
+   // high can disappear or a small rebound reduce drawdown without repairing
+   // the independently bearish price/MA20/MA60 structure.
+   const structureBear=c<m60&&m20<m60&&m60<ma(i-5,60);
+   const bear=structureBear&&(draw60<=-8||result.at(-1)?.state==='bear');
+   const bearRetained=bear&&draw60>-8;
    const directional=adx>=20&&mdi>pdi,negative=dif<0&&hist<0;
    const weakness=c<m20&&draw60<=-4&&(c<m10||negative||directional);
    const shock=(ret1<=-3&&c<m20)||(c<priorLow&&ret1<=-1.5);
@@ -41,7 +46,7 @@
    // Legacy risk score only as a replay comparison, not an independent vote.
    const oldScore=+(c<m5)+ +(c<m10)+ +(c<m20)+ +(m5<m10)+ +(ret5<=-3)+ +(c/Math.max(...bars.slice(i-19,i+1).map(b=>b[4]))<=.95);
    const oldLevel=oldScore>=3?(directional&&hist<0?3:2):oldScore===2?1:0;
-   result.push({version:VERSION,date,close:c,state,label:labels[state],level,short,shock,stall,draw60,ret1,ret5,m5,m10,m20,m60,m120,m240,ma60Slope5:100*(m60/ma(i-5,60)-1),dif,dea,hist,k,d,rsi,pdi,mdi,adx,volRatio,priorLow,prevHigh,giveback,oldLevel,oldScore});
+   result.push({version:VERSION,date,close:c,state,label:labels[state],level,short,shock,stall,bearRetained,draw60,ret1,ret5,m5,m10,m20,m60,m120,m240,ma60Slope5:100*(m60/ma(i-5,60)-1),dif,dea,hist,k,d,rsi,pdi,mdi,adx,volRatio,priorLow,prevHigh,giveback,oldLevel,oldScore});
   }return result;
  }
  function analyze(bars){return series(bars).at(-1)||null;}

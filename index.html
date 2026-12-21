@@ -352,7 +352,7 @@ html.chaopan-chart-expanded .modal-overlay{z-index:99990!important}
 <div class="app-shell">
 <header class="topbar">
   <div class="brandmark"><span class="logo-pulse">◉</span></div>
-  <div class="brandtext"><div class="brandname">超盤手 <span>RADAR</span> <b aria-label="超盤手 RADAR r375 · 盤後檢查" style="display:inline-block;vertical-align:middle;font-size:12px;line-height:1.3;letter-spacing:0;color:#a6f3df;background:#204c46;border:1px solid #3b9c8c;border-radius:8px;padding:3px 7px;margin-left:5px">r375 · 盤後檢查</b></div><div class="branddesc" hidden>全市場自動評估・明日強勢候選・相對大盤強弱 / 盤後選股與風險驗證</div></div>
+  <div class="brandtext"><div class="brandname">超盤手 <span>RADAR</span> <b aria-label="超盤手 RADAR r381 · 盤後檢查" style="display:inline-block;vertical-align:middle;font-size:12px;line-height:1.3;letter-spacing:0;color:#a6f3df;background:#204c46;border:1px solid #3b9c8c;border-radius:8px;padding:3px 7px;margin-left:5px">r381 · 盤後檢查</b></div><div class="branddesc" hidden>全市場自動評估・明日強勢候選・相對大盤強弱 / 盤後選股與風險驗證</div></div>
   <button id="refreshBtn" class="icon-button" aria-label="重新載入資料" title="重新載入資料"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.7 6M20 4v7h-7"/></svg></button>
 </header>
 <main>
@@ -361,22 +361,27 @@ html.chaopan-chart-expanded .modal-overlay{z-index:99990!important}
     <h1>明日強勢候選</h1>
     
     <div class="sessionline"><div><span class="muted">個股資料日</span> <strong id="marketDate">—</strong></div><div class="line-divider" hidden></div><div class="compact-data-status" hidden><span class="muted">資料狀態</span> <strong id="dataStatus">正在讀取已保存快照</strong></div></div>
-    <div class="r44-version-status" id="r44VersionStatus" hidden aria-label="程式版本與資料日期">程式：r375 · 盤後檢查｜部署 commit：待核對｜行情：依下方實際來源日期</div>
+    <div class="r44-version-status" id="r44VersionStatus" hidden aria-label="程式版本與資料日期">程式：r381 · 盤後檢查｜部署 commit：待核對｜行情：依下方實際來源日期</div>
     <!-- r44.4: remove the unverified index traffic-light cards; market closes remain in the official overview. -->
     <section class="r447-lookup" aria-label="全市場股票直接查詢">
       <label for="quickStockSearch">查詢所有股票（不限自動入選）</label>
       <input type="search" id="quickStockSearch" placeholder="輸入 2454 或 聯發科" aria-controls="quickStockResults" autocomplete="off" inputmode="search">
       <div id="quickStockResults" role="status" aria-live="polite"></div>
     </section>
+    <small id="r381Dates" style="display:block;margin:0 0 8px;color:#b5e8dc;font-size:12px" role="status">加權資料日核對中</small>
     <div class="market-overview" id="intelMarket" aria-label="加權櫃買與法人收盤資訊">指數與法人資料載入中…</div>
     <div id="r375IndexRegime" role="status" style="padding:9px;margin:8px 0;border:1px solid #49616f;border-radius:8px;color:#d7e6ed">加權中期結構待核對</div>
+    <small id="r376AutoStatus" style="display:block;color:#b5e8dc" aria-live="polite">自動核對準備中</small>
     <details style="font-size:13px;margin:8px 0;color:#d7e6ed" id="r375PushSetup"><summary>手機空頭警報設定（一次）</summary>
-      <p id="r375PushStatus" role="status">確認瀏覽器支援中…</p>
-      <button type="button" class="secondary-action" id="r375PushEnable" disabled>啟用網站背景通知</button>
+      <p id="r375PushStatus" role="status">確認手機 App 通知支援中…</p>
+      <button type="button" class="secondary-action" id="r375PushEnable" disabled>啟用 App 背景通知</button>
+      <button type="button" class="secondary-action" id="r376PushTest" hidden>測試手機通知（本機）</button>
+      <p id="r376PushReceived" role="status">最近伺服器推播：尚未確認</p>
       <textarea id="r375PushSecret" readonly hidden rows="4" aria-label="私密推播設定" style="width:100%;margin-top:8px"></textarea>
       <button type="button" class="secondary-action" id="r375PushCopy" hidden>複製私密設定</button>
       <button type="button" class="secondary-action" id="r375PushReset" hidden>重建訂閱</button>
-      <p>將設定貼至 <a href="https://github.com/love18960928-lgtm/chaopan-radar/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">GitHub Repository Secret</a>，名稱 RADAR_WEB_PUSH_JSON；請勿公開設定。伺服器在盤後自動判斷。也可沿用現有 ntfy 設定。</p>
+      <p>將設定貼至 <a href="https://github.com/love18960928-lgtm/chaopan-radar/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">GitHub Repository Secret</a>，名稱 RADAR_WEB_PUSH_JSON；請勿公開設定。伺服器在盤後自動判斷。關閉 App 仍可接收；首次須完成綁定。也可沿用現有 ntfy 設定。</p>
+    <p>設定後可至 <a href="https://github.com/love18960928-lgtm/chaopan-radar/actions/workflows/r375-index-alert.yml" rel="noopener noreferrer" target="_blank">GitHub 手機警報測試</a>，選 Run workflow 並勾選「只發送手機測試通知」。請先關閉 App，再從手機通知欄確認。訊號升級或急跌時才通知。</p>
     </details>
     <p style="font-size:12px;margin-top:9px;color:#b5e8dc">製作者：<b>Jimmy chang</b></p>
   </section>
@@ -428,7 +433,7 @@ html.chaopan-chart-expanded .modal-overlay{z-index:99990!important}
     <div class="inst-column"><h3>賣超前20檔</h3><div id="institutionalSells" class="inst-list">資料讀取中…</div></div></div>
     <p id="instFoot" class="inst-foot">法人資料須與個股交易日一致；缺資料不以0張或猜測代替。</p>
   </section>
-  <footer>超盤手 · 大量K雷達 <span>r375 · 盤後資料 · 非即時</span><div>資料來源：臺灣證券交易所、櫃買中心公開盤後行情</div></footer>
+  <footer>超盤手 · 大量K雷達 <span>r381 · 盤後資料 · 非即時</span><div>資料來源：臺灣證券交易所、櫃買中心公開盤後行情</div></footer>
 </main>
 <nav class="bottom-nav" aria-label="頁面導覽"><button class="nav-item active" data-page="list"><span>▦</span>自動名單</button><button class="nav-item" data-page="star"><span>☆</span>自選追蹤</button><button class="nav-item" data-page="guide"><span>▥</span>法人排行</button><button class="nav-item" data-page="setting"><span>⚙</span>狀態設定</button></nav>
 </div>
@@ -440,7 +445,7 @@ html.chaopan-chart-expanded .modal-overlay{z-index:99990!important}
 <script src="radar-extras-v311.js?v=20261018-v311-r15" defer></script>
 <script src="trade-desk-v310.js?v=20261018-v311-r15" defer></script>
 <script src="trade-guidance-v311.js?v=20261018-v311-r15" defer></script>
-<script src="market-intel-v311.js?v=r375-20261219-index-alert" defer></script>
+<script src="market-intel-v311.js?v=r381-20261221-eod" defer></script>
 <script src="stock-stage-v318.js?v=20261019-r31-trend-watch" defer></script>
 <script src="maintrend_strategy_v320.js?v=20261019-r20" defer></script>
 <script src="sector-stage-v325.js?v=20261027-combined-guard2" defer></script>
@@ -449,7 +454,7 @@ html.chaopan-chart-expanded .modal-overlay{z-index:99990!important}
 <script src="tomorrow-radar-v110.js?v=20261020-r42-liquidity-risk" defer></script>
 <script src="investor-desk-v100.js?v=20261020-r44-5-investor" defer></script>
 <script src="market-regime-v100.js?v=20261020-r44-4-market-compare" defer></script>
-<script src="index-risk-r375.js?v=r375-20261219" defer></script>
-<script src="index-push-r375.js?v=r375-20261219" defer></script>
-<script src="app-detail-swipe-v222.js?v=r375-20261219-index-alert" defer></script>
+<script src="index-risk-r375.js?v=r381-20261221" defer></script>
+<script src="index-push-r375.js?v=r381-20261221" defer></script>
+<script src="app-detail-swipe-v222.js?v=r381-20261221-eod" defer></script>
 </body></html>

@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R375-20261219-index-alert */
+/* CHAOPAN_RADAR_BUILD: R381-20261221-eod */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -4840,7 +4840,7 @@ function r252Bind(root,c){
  let context=valid?r265Context(c,t,r214Sessions?.dates):[];
  let keys=valid?r265MergeKeys(c,data,lim,r252Keys(c,data,lim,lv,neck,forecast,patterns),context):[];
  const ups=[lv?.rebound,neck].filter(x=>Number.isFinite(x)&&x>data.close),downs=[data.hard,lv?.defense].filter(x=>Number.isFinite(x)&&x<data.close),levels={up:ups.length?Math.min(...ups):null,down:downs.length?Math.max(...downs):null};
- let rows=[],pick=null,plan=null,fees={},cost=NaN,qty=NaN;
+ let rows=[],pick=null,plan=null,fees={},cost=NaN,qty=NaN,extra381=null;
  const readFees=r228BindFees(root,code,'stock',()=>JSON.stringify([input.value,qtyInput.value]),()=>refresh(false));
  const fmt=v=>Number.isFinite(v)?r164Fmt(v):'—';
  const cell=(n,v,t='neutral',hint='')=>`<div class="r253-metric ${t}"><small>${n}</small><b>${esc(v)}</b>${hint?`<span>${esc(hint)}</span>`:''}</div>`;
@@ -4865,13 +4865,17 @@ function r252Bind(root,c){
   try{for(const [k,v,ok] of [['chaopan-r82-cost-',cost,Number.isFinite(cost)&&cost>0],['chaopan-r91-qty-',qty,Number.isSafeInteger(qty)&&qty>0&&qty<=1e8]])if(ok)localStorage.setItem(k+code,String(v));else localStorage.removeItem(k+code);localStorage.setItem('chaopan-r92-mode-'+code,mode.value);}catch(_){}
   if(!valid||!base){$q('.r253-price-select').disabled=true;$q('.r252-rows').textContent='日K／量能待核對';$q('.r254-band').innerHTML='';$q('.r252-result').textContent='—';return;}
   $q('.r254-assumptions summary').textContent='假設 '+ratio.options[ratio.selectedIndex].text+'・'+shape.options[shape.selectedIndex].text;
-  if(recalc||!rows.length)rows=keys.map(k=>{const x=r251Scenario(c,t.bars,lim,k.p,Number(ratio.value),shape.value,levels);const events=x?[...r252PatternEvents(c,t.bars,x,pattern,r214Sessions?.dates),...r265Events(context,data.close,x.p)]:[];return {...k,x,events};}).filter(r=>r.x);
+  if(recalc||!rows.length)rows=(extra381&&!keys.some(k=>k.p===extra381.p)?[...keys,extra381]:keys).map(k=>{const x=r251Scenario(c,t.bars,lim,k.p,Number(ratio.value),shape.value,levels);const events=x?[...r252PatternEvents(c,t.bars,x,pattern,r214Sessions?.dates),...r265Events(context,data.close,x.p)]:[];return {...k,x,events};}).filter(r=>r.x);
   $q('.r253-price-select').disabled=!rows.length;
   $q('.r253-price-select').innerHTML=rows.map(r=>`<option value="${r.p}">${fmt(r.p)} 元 (${r164Pct(r.pct)})｜${esc(r254LevelShort(r.name))}</option>`).join('');
   if(!rows.some(r=>r.p===pick))pick=rows.find(r=>r.p===data.close)?.p??rows[0]?.p;selected();
  }
  $q('.r253-price-select').onchange=()=>{pick=Number($q('.r253-price-select').value);selected();};
  input.oninput=qtyInput.oninput=()=>refresh(false);mode.onchange=()=>refresh(false);ratio.onchange=shape.onchange=()=>refresh(true);refresh(true);
+ if(typeof r381Mount==='function')r381Mount(root,c,valid&&base?lim:null,row=>{
+  const before=pick,old=extra381;extra381=row;pick=row.p;refresh(true);
+  if(pick===row.p)return true;pick=before;extra381=old;refresh(true);return false;
+ });
  // Only recompute the research scenarios; never replace inputs, formal plan or daily bars.
  root.addEventListener('r271-history-ready',()=>{if(!valid)return;context=r265Context(c,t,r214Sessions?.dates);keys=r265MergeKeys(c,data,lim,r252Keys(c,data,lim,lv,neck,forecast,patterns),context);refresh(true);});
 }
@@ -5611,12 +5615,36 @@ async function samePublishedUniverse(timeoutMs=2200){
   return Boolean(head.ok&&validatorsMatch({headers},head));
  } catch(e){return false}finally{clearTimeout(timer)}
 }
+// R381. A signed-off snapshot may have been published before the full-path
+// certification was added. Never promote status, and keep source JSON unchanged.
+function r381CheckBreakout(row){
+ if(!row||!['strong','watch'].includes(row.breakoutQuality))return row;
+ const seq=row.breakoutSequence,e=row.breakoutEvent,bs=row.bars;
+ const pending=()=>({...row,breakoutEvent:undefined,abovePrevHigh:undefined,
+   continuationEligible:undefined,breakoutQuality:undefined,breakoutQualityReasons:undefined,
+   breakoutVolumeRatio20:undefined,breakoutCloseLocation:undefined,breakoutUpperWickRatio:undefined});
+ if(row.possiblePriceAdjustment===true||!seq||!e||!Array.isArray(bs)||
+   !seq.initialDate||seq.initialDate!==e.initialDate||!(seq.level>0)||Number(seq.level)!==Number(e.level))return pending();
+ const i=bs.findIndex(b=>b?.[0]===seq.initialDate),l=Number(seq.level);
+ if(i<20||bs.at(-1)?.[0]!==row.date||Number(bs.at(-1)?.[4])!==Number(row.close)||
+    bs.slice(i).some(b=>!(b?.[5]>0)||!(b?.[4]>0)||!(b?.[3]>0)))return pending();
+ const low=Number(bs[i][3]);
+ const reasons=[];
+ if(!(bs[i-1][4]<=l&&bs[i][4]>l))reasons.push('原事件非首次收盤突破固定頸線');
+ const after=bs.slice(i+1);
+ const lost=after.find(b=>b[4]<l),failed=after.find(b=>b[4]<low);
+ if(lost)reasons.push('原事件曾收盤跌破固定頸線（'+lost[0]+'）');
+ if(failed)reasons.push('原事件曾收盤跌破首次突破K棒低點（'+failed[0]+'）');
+ return reasons.length?{...row,continuationEligible:false,breakoutQuality:'invalid',breakoutQualityReasons:reasons}:row;
+}
+
 function mergeUniverse(obj,univ){
  if(!isValidUniverse(univ,obj.asOf))return null;
  const candidates=new Map((obj.candidates||[]).map(c=>[c.market+'-'+c.code,c]));
  // Always construct rows from the originally fetched JSON, not the already
  // merged in-memory rows, so stale fields cannot contaminate a newer snapshot.
  return {...univ,rows:univ.rows.map(row=>{
+   row=r381CheckBreakout(row);
    const match=candidates.get(row.market+'-'+row.code);if(!match)return row;
    return {...row,...match,
     bars:row.bars,cycle:row.cycle,breakoutEvent:row.breakoutEvent,breakoutQuality:row.breakoutQuality,breakoutQualityReasons:row.breakoutQualityReasons,
@@ -5728,14 +5756,98 @@ async function loadData(){
   }
   const supplemental=intel||(state.payload?.asOf===obj.asOf&&ChaopanIntel.safeMarket(state.marketIntel,obj.asOf)?state.marketIntel:null);
   if(!(sameRadar&&alreadyLoaded&&unchanged))applySnapshot(obj,univ,supplemental,{cached:false});
-  else if(intel){state.marketIntel=intel;render()}
+  else {
+   const headers=r224Validators.get(obj);if(headers&&state.payload)r224Validators.set(state.payload,headers);
+   if(intel){state.marketIntel=intel;render()}
+  }
   state.cachedSnapshot=false;state.loadingExtra=false;
   stampStatus('個股資料 '+obj.asOf+' 已核對'+(intel?' · 指數法人依來源顯示':' · 官方補充資料未取得'));toast('個股資料 '+obj.asOf+' 已核對');
   await pauseForPaint();
   // Commit only after both stock files agree; rejected responses never replace the old cache.
   await r224SaveVerified('universe.json',univ);await r224SaveVerified('radar.json',obj);
   if(intel)await r224SaveVerified('market-intel.json',intel);
- }finally{if(run===loadRun){refreshBusy=false;if(btn){btn.disabled=false;btn.classList.remove('syncing')}}}
+ }finally{if(run===loadRun){refreshBusy=false;r381UpdateDates();if(btn){btn.disabled=false;btn.classList.remove('syncing')}}}
+}
+
+// R376: an installed PWA can resume an existing page without DOMContentLoaded.
+// Use a cheap HEAD comparison first; never treat a missing/weak validator as unchanged.
+let r376LastProbe=0,r376LastFull=0,r376ProbeBusy=false,r376AutoInstalled=false,r376Pending=false;
+function r376RefreshBlocked(){
+ if(document.hidden||navigator.onLine===false||window.__RADAR_PREVIEW__||state.mode==='demo'||refreshBusy)return true;
+ const modal=document.querySelector('#modalOverlay'),chart=document.querySelector('#r168-index-modal');
+ if(state.detail||state.etfDetail||modal&&!modal.hidden||chart&&!chart.hidden&&(!chart.classList?.contains('r349-inline')||chart.offsetParent!==null))return true;
+ return !!document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]');
+}
+async function r376ProbeFiles(entries,head=async name=>{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+ try{return await fetch(eodUrl(name),{method:'HEAD',cache:'no-cache',signal:controller.signal});}
+ finally{clearTimeout(timer);}
+}){
+ // A strong matching ETag proves unchanged. Other headers can flag change,
+ // but weak/no validators never certify identical bytes; periodically do a
+ // bounded normal full verification rather than re-downloading 60MB every focus.
+ const results=await Promise.all(entries.map(async ([name,headers])=>{
+  if(!headers)return 'unknown';
+  try{const r=await head(name);if(!r.ok)return 'unknown';
+   if(validatorsMatch({headers},r))return 'same';
+   for(const field of ['ETag','Last-Modified','Content-Length']){
+    const old=headers.get?.(field),value=r.headers?.get?.(field);
+    if(old&&value&&old!==value)return 'changed';
+   }
+   return 'unknown';
+  }catch(_){return 'unknown';}
+ }));
+ return results.includes('changed')?'changed':results.every(v=>v==='same')?'same':'unknown';
+}
+function r381UpdateDates(){
+ const note=document.querySelector('#r381Dates');if(!note||state.mode==='demo')return;
+ const day=state.payload?.asOf,idx=R166IndexDaily.status().asOf;
+ if(!day&&!idx)return;
+ const now=new Date(Date.now()+28800000),date=now.toISOString().slice(0,10);
+ const weekday=now.getUTCDay()>=1&&now.getUTCDay()<=5;
+ const post=weekday&&now.getUTCHours()*60+now.getUTCMinutes()>=810;
+ const mixed=day&&idx&&day!==idx,stale=post&&(day<date||idx<date);
+ const partial=state.mode!=='live'||!state.universe;
+ const status=state.cachedSnapshot?'快照待核對':partial?'個股待核對':mixed?'日期不同步':!idx?'加權待核對':stale?'尚無今日資料（含休市）':'';
+ const msg='加權 '+(idx||'待補')+(status?' ｜ '+status:'');
+ if(note.textContent!==msg)note.textContent=msg;
+ note.style.color=status?'#ffd48a':'#b5e8dc';
+}
+function r376Status(text){const el=document.querySelector('#r376AutoStatus');if(el)el.textContent=text;}
+async function r376AutoTick(source='timer',now=Date.now()){
+ if(source==='notification')r376Pending=true;
+ if(r376ProbeBusy||r376RefreshBlocked()){if(source==='notification')r376Status('收到通知｜操作結束後自動核對');return false;}
+ if(r376Pending)source='notification';
+ const interval=source==='timer'?15*60000:5*60000;
+ if(source!=='notification'&&source!=='online'&&now-r376LastProbe<interval)return false;
+ r376Pending=false;r376ProbeBusy=true;const previous=r376LastProbe;r376LastProbe=now;
+ try{
+  r376Status('正在自動核對盤後資料…');
+  const live=state.mode==='live'&&state.payload&&state.universe&&!state.cachedSnapshot;
+  const probe=live?await r376ProbeFiles([['radar.json',r224Validators.get(state.payload)],['universe.json',r224Validators.get(lastUniverseRaw)],['market-intel.json',r224Validators.get(state.marketIntel)]]):'changed';
+  if(r376RefreshBlocked()){r376LastProbe=previous;if(source==='notification')r376Pending=true;r376Status('核對延後｜目前操作內容保留');return false;}
+  if(probe==='changed'||probe==='unknown'&&(now-r376LastFull>=30*60000||source==='notification'||source==='online')){r376LastFull=now;await loadData();}
+  // Indexes and ETF feeds can change independently of the verified stock pair.
+  if(r376RefreshBlocked()){r376LastProbe=previous;if(source==='notification')r376Pending=true;return false;}
+  const jobs=[R166IndexDaily.retry(),R322OtcDaily.ensure(true)];
+  if(r177EtfDirectory)jobs.push(r177LoadEtfs());
+  await Promise.allSettled(jobs);
+  const time=new Date().toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hour12:false});
+  r381UpdateDates();r376Status('自動核對 '+time+'｜個股 '+(state.payload?.asOf||'待補')+'｜加權 '+(R166IndexDaily.status().asOf||'待補')+(state.cachedSnapshot?'｜快照待確認':''));
+  return true;
+ }catch(_){r376Status('自動核對未完成｜保留最後已核資料');return false;}
+ finally{r376ProbeBusy=false;}
+}
+function r376InstallAuto(){
+ if(r376AutoInstalled||window.__RADAR_PREVIEW__)return;r376AutoInstalled=true;r376LastProbe=r376LastFull=Date.now();
+ const trigger=source=>{Promise.resolve(r376AutoTick(source)).catch(()=>{});};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)trigger('resume');});
+ window.addEventListener('pageshow',e=>{if(e.persisted)trigger('resume');});
+ window.addEventListener('online',()=>trigger('online'));
+ // Check once a minute; the gate limits actual network checks to 15 min while visible.
+ setInterval(()=>{if(!document.hidden)r381UpdateDates();trigger('timer')},60000);
+ navigator.serviceWorker?.addEventListener?.('message',e=>{if(e.data?.kind==='chaopan-push-refresh')trigger('notification');});
+ r376Status('已啟用自動核對｜App 返回前景時檢查');
 }
 
 async function demoMode(){
@@ -5762,13 +5874,13 @@ function r375Regime(raw,date){
 function r375RegimeHTML(r){
  if(!r)return '<small>加權中期結構：歷史資料／交易日參考待核對</small>';
  const f=x=>Number.isFinite(x)?x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'待補';
- return `<div style="font-size:12px;line-height:1.65"><b style="color:${r.level===2?'#48d2a0':r.level===1?'#ffd36e':'#d7e6ed'}">${esc(r.label+'｜'+r.short)}${r.shock?'｜急跌警報':''}</b> <small>${esc(r.date)}・盤後</small><br><small>MA20 ${f(r.m20)}｜MA60 ${f(r.m60)}｜MA120 ${f(r.m120)}｜MA240 ${f(r.m240)}<br>距近60日最高收盤 ${r.draw60.toFixed(2)}%｜季線近5日變化 ${r.ma60Slope5.toFixed(2)}%｜量比 ${r.volRatio===null?'待核':r.volRatio.toFixed(2)+'倍'}${r.stall?'｜放量回吐警戒':''}<br>短線反彈不等於中期翻多；盤後觀察，非即時或交易指令。</small></div>`;
+ return `<div style="font-size:12px;line-height:1.65"><b style="color:${r.level===2?'#48d2a0':r.level===1?'#ffd36e':'#d7e6ed'}">${esc(r.label+'｜'+r.short)}${r.shock?'｜急跌警報':''}</b> <small>${esc(r.date)}・盤後</small><br><small>MA20 ${f(r.m20)}｜MA60 ${f(r.m60)}｜MA120 ${f(r.m120)}｜MA240 ${f(r.m240)}<br>距近60日最高收盤 ${r.draw60.toFixed(2)}%${r.bearRetained?'（空方結構尚未修復）':''}｜季線近5日變化 ${r.ma60Slope5.toFixed(2)}%｜量比 ${r.volRatio===null?'待核':r.volRatio.toFixed(2)+'倍'}${r.stall?'｜放量回吐警戒':''}<br>短線反彈不等於中期翻多；盤後觀察，非即時或交易指令。</small></div>`;
 }
 
 function r282PaintHomeIndex(){
  if(state.mode==='demo'){const card=document.querySelector('#r375IndexRegime');if(card)card.textContent='示範資料不產生大盤風險警報';return;}
  const raw=R166IndexDaily.getLatest(),q=r282HomeIndexQuote(raw,state.payload?.asOf);
- const regime=document.querySelector('#r375IndexRegime');if(regime)regime.innerHTML=r375RegimeHTML(q?r375Regime(raw,q.date):null);
+ r381UpdateDates();const regime=document.querySelector('#r375IndexRegime');if(regime)regime.innerHTML=r375RegimeHTML(q?r375Regime(raw,q.date):null);
  const el=document.querySelector('#intelMarket .intel-index');
  if(!q||!el||!el.querySelector('span')?.textContent.includes('加權指數'))return;
  const fmt=v=>v.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -6547,7 +6659,7 @@ const R166IndexDaily=(()=>{
  }
  function getLatest(){return snapshot?.bars||null;}
  function status(){return snapshot?{ok:true,asOf:snapshot.asOf,volumeSource:snapshot.volumeSource}:{ok:false,reason:error};}
- function install(raw){const parsed=normalize(raw);if(!parsed){error='證交所K線格式、日期或歷史根數不足';return false;}if(snapshot&&parsed.asOf<snapshot.asOf)return false;snapshot=parsed;error='';if(!Array.isArray(raw.missingMonths)||raw.missingMonths.length){if(r214Sessions){r214Sessions=null;r214SessionRevision++;}}else r214InstallSessions(raw,parsed);return true;}
+ function install(raw){const parsed=normalize(raw);if(!parsed){error='證交所K線格式、日期或歷史根數不足';return false;}if(snapshot&&(parsed.asOf<snapshot.asOf||parsed.asOf===snapshot.asOf&&parsed.bars.length<snapshot.bars.length)){error='加權資料倒退或同日歷史縮短，保留已核對資料';return false;}snapshot=parsed;error='';if(!Array.isArray(raw.missingMonths)||raw.missingMonths.length){if(r214Sessions){r214Sessions=null;r214SessionRevision++;}}else r214InstallSessions(raw,parsed);return true;}
  function retry(){if(running)return promise;attempted=false;lastAttempt=0;return ensure();}
  function ensure(){
   if(typeof window==='undefined'||window.__RADAR_PREVIEW__)return promise;
@@ -6575,7 +6687,7 @@ const R166IndexDaily=(()=>{
     if(!snapshot)throw Error(lastError);
     r282PaintHomeIndex();
     if(r214SessionRevision!==sessionBefore&&state.universe&&typeof render==='function')render();
-    if(snapshot!==before&&state.detail&&state.detail.market==='上市'&&typeof renderDetail==='function'){
+    if(snapshot!==before&&state.detail&&state.detail.market==='上市'&&typeof renderDetail==='function'&&!document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')){
      const sheet=document.querySelector('#modalOverlay .sheet'),scroll=sheet?.scrollTop||0;
      renderDetail();if(sheet)sheet.scrollTop=scroll;
     }
@@ -6860,7 +6972,15 @@ const R168HomeIndex=(()=>{
   const raw=adjusted?.bars||original,adjustmentLabel=adjustedRequested?(adjusted?.reason?'還原未完成：'+adjusted.reason:'已知權息還原（'+adjusted.adjusted+'次）'):'原始成交價';
   let bars=raw&&R162Compare.readSeries(raw);
   const indexTitle=asset?String(asset.code)+' '+String(asset.name||''):otc?'櫃買指數':'加權指數';
-  const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜日 K 圖';
+  const header=document.querySelector('#r168-index-modal .r168-head strong');if(header)header.textContent=indexTitle+'｜'+periodLabels[periodMode]+' 圖';
+  const overlayEl=document.getElementById('r168-index-modal'),chartLabel=indexTitle+periodLabels[periodMode]+'線圖';
+  if(overlayEl){
+   overlayEl.setAttribute('aria-label',chartLabel);
+   overlayEl.querySelector('.r168-close:not([data-r308-full])')?.setAttribute('aria-label','關閉'+chartLabel);
+   const inline=overlayEl.classList.contains('r349-inline');
+   overlayEl.setAttribute('role',inline?'region':'dialog');
+   if(inline)overlayEl.removeAttribute('aria-modal');else overlayEl.setAttribute('aria-modal','true');
+  }
   if(!status.ok||!bars||bars.length<20||bars.some(x=>!x.candle)){
    if(asset){result.textContent='個股／ETF完整日K不足20根或資料無效，暫停統一圖表。';return;}
    if(otc){result.innerHTML='<div class="r168-error" role="status">櫃買指數完整開高低收待入庫（至少20根）；不以加權指數代替。<small class="r326-otc-status"></small><button class="r168-retry">重新讀取</button></div>';result.querySelector('.r326-otc-status').textContent='｜'+R322OtcDaily.status();result.querySelector('button').onclick=()=>{result.querySelector('.r326-otc-status').textContent='｜讀取中';R322OtcDaily.ensure(true).then(render);};return;}
@@ -6915,12 +7035,14 @@ const R168HomeIndex=(()=>{
    <div class="r168-ma"><span style="color:#ffd36e">MA5 ${latestSelectedMA[0]===null?'—':fmt(latestSelectedMA[0])}</span><span style="color:#8dafff">MA10 ${latestSelectedMA[1]===null?'—':fmt(latestSelectedMA[1])}</span><span style="color:#eaa8ec">MA20 ${latestSelectedMA[2]===null?'—':fmt(latestSelectedMA[2])}</span></div>
    <div class="r171-chart-legend"><span style="color:#ff777f">■ 上漲</span><span style="color:#3bd1b4">■ 下跌</span><span style="color:#ffd36e">━ MA5</span><span style="color:#8dafff">━ MA10</span><span style="color:#eaa8ec">━ MA20</span></div>
    <div class="r168-foot">收盤歷史資料，非即時報價；不將指數技術圖誤判為個股減碼或突破星號。</div></div>`;
-  if(!asset&&!zoomed&&Array.isArray(original)){const matrix=original.map(b=>Array.isArray(b)?b:[b.date,b.open,b.high,b.low,b.close,b.volume]);result.insertAdjacentHTML('beforeend',r352IndexChips(matrix,matrix.at(-1)[0],otc));}
+  if(!asset&&!zoomed&&Array.isArray(original)){const matrix=original.map(b=>Array.isArray(b)?b:[b.date,b.open,b.high,b.low,b.close,b.volume]);if(periodMode==='day'&&end===bars.length&&typeof r381IndexPanel==='function')r381IndexPanel(result,matrix);
+   result.insertAdjacentHTML('beforeend',r352IndexChips(matrix,matrix.at(-1)[0],otc));}
   result.querySelector('[data-r348-adjust]')?.addEventListener('click',()=>{r348Preferences.set(r348Key(asset),!adjustedRequested);document.querySelectorAll('.r176-full-chart').forEach(d=>d.dispatchEvent(new Event('r348-adjust')));render();});
   result.querySelectorAll('[data-r308-period]').forEach(b=>b.onclick=()=>{periodMode=b.dataset.r308Period;chartEnd=null;selectedDate=null;render();});
   document.querySelectorAll('[data-r168-days]').forEach(b=>{b.textContent=b.dataset.r168Days+(periodMode==='day'?'日':'根');b.setAttribute('aria-pressed',String(Number(b.dataset.r168Days)===currentDays));});
   const viewport=result.querySelector('[data-r171-viewport]'),canvas=viewport?.querySelector('svg'),inspector=result.querySelector('[data-r171-inspector]');
 
+  if(canvas)canvas.setAttribute('aria-label',indexTitle+'｜'+shown.length+' 根'+periodLabels[periodMode]+(verifiedVolume?'、成交量':'、量待核對'));
   if(canvas&&inspector){
    
    const cross=document.createElementNS('http://www.w3.org/2000/svg','line');
@@ -7622,7 +7744,7 @@ function r258EtfOutcome(x,net,events=[]){
 function r258BindEtf(root,c,r,m,fresh){
  const q=s=>root.querySelector(s),ci=q('.r82-cost-input'),qi=q('.r91-qty-input'),ui=q('.r258-unit'),mi=q('.r92-mode'),ratio=q('.r251-ratio'),shape=q('.r251-shape'),select=q('.r253-price-select');
  const model=r258EtfScenarioModel(c,fresh),base=model.base,code=c.code;
- let rows=[],pick=Number(c.close),fees={},cost=null,shares=null;
+ let rows=[],pick=Number(c.close),fees={},cost=null,shares=null,extra381=null;
  const income=r196BindIncome(root,r,m,ci,qi,ui);
  const readFees=r228BindFees(root,code,'ETF',()=>JSON.stringify([ci.value,qi.value,ui.value]),()=>refresh(false));
  const fmt=r164Fmt;
@@ -7644,10 +7766,14 @@ function r258BindEtf(root,c,r,m,fresh){
   income(fees);try{for(const [k,v] of [['cost',cost>0?ci.value:''],['shares',shares?qi.value:''],['unit',ui.value],['mode',mi.value]]){if(v)localStorage.setItem('chaopan-etf-'+code+'-'+k,v);else localStorage.removeItem('chaopan-etf-'+code+'-'+k)}}catch(_){}
   if(!model.ok){q('.r252-rows').innerHTML=`<div class="r258-blocked" role="status">${esc(model.reason)}<small>暫停隔日技術情境；仍可輸入價格試算損益。</small></div>`;q('.r254-assumptions').hidden=true;select.hidden=true;let manual=q('.r258-manual-price');if(!manual){manual=document.createElement('input');manual.className='r258-manual-price';manual.type='number';manual.step='any';manual.min='0.01';manual.value=Number.isFinite(pick)?pick:'';manual.setAttribute('aria-label','手動試算價格');select.after(manual);manual.oninput=()=>{pick=Number(manual.value);if(!(pick>0))pick=NaN;selected()};}selected();return;}
   q('.r254-assumptions summary').textContent='假設 '+ratio.options[ratio.selectedIndex].text+'・'+shape.options[shape.selectedIndex].text;
-  if(recalc||!rows.length)rows=model.keys.map(k=>{const x=r251Scenario(c,model.t.bars,model.lim,k.p,Number(ratio.value),shape.value,model.levels);return {...k,x,events:x?[...r252PatternEvents(c,model.t.bars,x,model.pattern,r214Sessions?.dates),...r265Events(model.context,Number(c.close),x.p)]:[]};}).filter(z=>z.x);
+  if(recalc||!rows.length)rows=(extra381&&!model.keys.some(k=>k.p===extra381.p)?[...model.keys,extra381]:model.keys).map(k=>{const x=r251Scenario(c,model.t.bars,model.lim,k.p,Number(ratio.value),shape.value,model.levels);return {...k,x,events:x?[...r252PatternEvents(c,model.t.bars,x,model.pattern,r214Sessions?.dates),...r265Events(model.context,Number(c.close),x.p)]:[]};}).filter(z=>z.x);
   select.disabled=!rows.length;select.innerHTML=rows.map(z=>`<option value="${z.p}">${fmt(z.p)} 元 (${r164Pct(z.pct)})｜${esc(r254LevelShort(z.name))}</option>`).join('');if(!rows.some(z=>z.p===pick))pick=rows.find(z=>z.p===Number(c.close))?.p??rows[0]?.p;selected();
  }
  ci.oninput=qi.oninput=()=>refresh(false);ui.onchange=mi.onchange=()=>refresh(false);ratio.onchange=shape.onchange=()=>refresh(true);select.onchange=()=>{pick=Number(select.value);selected()};refresh(true);
+ if(typeof r381Mount==='function')r381Mount(root,c,model.ok?model.lim:null,row=>{
+  const before=pick,old=extra381;extra381=row;pick=row.p;refresh(true);
+  if(pick===row.p)return true;pick=before;extra381=old;refresh(true);return false;
+ });
 }
 function renderR177EtfDetail(r){
  const content=$('#modalContent');if(!content||!r)return;r164EnsureStyle();
@@ -7825,7 +7951,7 @@ async function quickOpen(market,code){
    if(!Array.isArray(data.rows)||!data.rows.length)throw Error('個股歷史資料缺漏');
    row=data.rows.find(x=>String(x.code)===code&&String(x.market)===market&&x.date===latest);
    if(!row)throw Error('找不到 '+market+' '+code+' 的同日資料；請更新股票索引及個股分組');
-   state.lookupRow=row;
+   row=r381CheckBreakout(row);state.lookupRow=row;
   }catch(e){quickLookupNotice('無法開啟 '+code+'：'+e.message);console.error('r83 quick lookup',e);return}
   finally{quickShardBusy=false;target?.querySelectorAll('.r83-loading').forEach(x=>x.remove())}
  }
@@ -7867,7 +7993,7 @@ function wire(){loadWatch();setupSixtyToolbar();r131Mount();setupDetailSwipe();i
   else{const pnl=Math.round((v-cost)*1000);profit.textContent=pnl.toLocaleString('zh-TW')+' 元';profit.style.color=pnl>=0?'#79dfbd':'#ff909b';}
   if(code){try{if(input.value&&cost>0)localStorage.setItem('chaopan-r82-cost-'+code,String(cost));else localStorage.removeItem('chaopan-r82-cost-'+code)}catch(_){}}
  });document.addEventListener('toggle',e=>{if(e.target.matches?.('details.r30-stock-entry'))r30StockToggle(e.target);},true);
- $$('.lens-scope').forEach(b=>b.onclick=()=>{state.rankLens=b.dataset.lens;state.rankView='20';state.stageView='all';state.tab='all';state.query='';$('#searchBox').value='';state.visible=30;renderList()});const liquidityToggle=$('#onlyLiquid');if(liquidityToggle){liquidityToggle.checked=state.liquidityOnly;liquidityToggle.addEventListener('change',e=>{state.liquidityOnly=e.target.checked;state.visible=30;renderList()})}$$('.rank-scope').forEach(b=>b.onclick=()=>{state.rankView=b.dataset.scope;state.visible=30;state.tab='all';renderList()});$$('.stage-scope').forEach(b=>b.onclick=()=>{state.stageView=b.dataset.stage;state.visible=30;state.tab='all';state.query='';$('#searchBox').value='';renderList()});const sort=$('#sortFilter');if(sort){sort.insertAdjacentHTML('afterbegin','<option value="trade">操盤品質與追高風險（預設）</option><option value="launch">第一根發動優先</option><option value="priority">基本面投資優先度</option>');sort.value='trade';state.sort='trade';}$$('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$$('.stat-card').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$$('.nav-item').forEach(b=>b.onclick=()=>navTo(b.dataset.page));$('#searchBox').oninput=e=>{state.query=e.target.value;state.visible=30;renderList()};$('#showMore').onclick=()=>{state.visible+=30;renderList()};$('#refreshBtn').onclick=()=>{loadData();r177LoadEtfs()};$('.advanced-radar')?.addEventListener('toggle',e=>{if(e.target.open&&state.payload){state.rankListDirty=false;renderList()}});$('#closeModal').onclick=()=>hideDetails();$('#modalOverlay').onclick=e=>{if(e.target===$('#modalOverlay'))hideDetails()};window.onkeydown=e=>{if(e.key==='Escape')hideDetails()};window.addEventListener('popstate',()=>{if(state.detail||state.etfDetail)hideDetails(true)});loadData();if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(console.warn)}}
+ $$('.lens-scope').forEach(b=>b.onclick=()=>{state.rankLens=b.dataset.lens;state.rankView='20';state.stageView='all';state.tab='all';state.query='';$('#searchBox').value='';state.visible=30;renderList()});const liquidityToggle=$('#onlyLiquid');if(liquidityToggle){liquidityToggle.checked=state.liquidityOnly;liquidityToggle.addEventListener('change',e=>{state.liquidityOnly=e.target.checked;state.visible=30;renderList()})}$$('.rank-scope').forEach(b=>b.onclick=()=>{state.rankView=b.dataset.scope;state.visible=30;state.tab='all';renderList()});$$('.stage-scope').forEach(b=>b.onclick=()=>{state.stageView=b.dataset.stage;state.visible=30;state.tab='all';state.query='';$('#searchBox').value='';renderList()});const sort=$('#sortFilter');if(sort){sort.insertAdjacentHTML('afterbegin','<option value="trade">操盤品質與追高風險（預設）</option><option value="launch">第一根發動優先</option><option value="priority">基本面投資優先度</option>');sort.value='trade';state.sort='trade';}$$('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$$('.stat-card').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$$('.nav-item').forEach(b=>b.onclick=()=>navTo(b.dataset.page));$('#searchBox').oninput=e=>{state.query=e.target.value;state.visible=30;renderList()};$('#showMore').onclick=()=>{state.visible+=30;renderList()};$('#refreshBtn').onclick=()=>{loadData();R166IndexDaily.retry();R322OtcDaily.ensure(true);r177LoadEtfs()};$('.advanced-radar')?.addEventListener('toggle',e=>{if(e.target.open&&state.payload){state.rankListDirty=false;renderList()}});$('#closeModal').onclick=()=>hideDetails();$('#modalOverlay').onclick=e=>{if(e.target===$('#modalOverlay'))hideDetails()};window.onkeydown=e=>{if(e.key==='Escape')hideDetails()};window.addEventListener('popstate',()=>{if(state.detail||state.etfDetail)hideDetails(true)});loadData();r376InstallAuto();if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(reg=>reg.update()).catch(console.warn)}}
 document.addEventListener('DOMContentLoaded',wire);
 
 // The overlay is presentation-only and does not change any trade signals.
@@ -8014,7 +8140,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R375-20261219-index-alert';
+ const BUILD_ID='R381-20261221-eod';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
@@ -8095,3 +8221,88 @@ function r235BindScenario(root,c,data){
  o.addEventListener('input',update);h.addEventListener('input',update);update();
 }
 // R239: native scrolling restored. Fixed canvas / pan event handlers retired.
+
+// R381: isolated, reversible scenario controls. They never write market feeds.
+function r381Price(c,lim,value,percent=false){
+ const close=Number(c?.close),v=Number(value);
+ if(!lim||!(close>0)||String(value??'').trim()===''||!Number.isFinite(v))return null;
+ if(percent&&(!Number.isInteger(v)||Math.abs(v)>10))return null;
+ let p=v;
+ if(percent){
+  const raw=close*(1+v/100),lo=r213SnapFor(c,raw,'down'),hi=r213SnapFor(c,raw,'up');
+  if(!(lo>0)||!(hi>0))return null;
+  p=Math.min(lim.up,Math.max(lim.down,raw-lo<=hi-raw+1e-9?lo:hi));
+ }
+ if(!(p>0)||p<lim.down||p>lim.up||r213SnapFor(c,p,'down')!==p)return null;
+ return {p,pct:100*(p/close-1),name:percent?'幅度試算':'自訂價'};
+}
+function r381Batch(rows){
+ let qty=0,total=0,count=0;
+ for(const [p,q] of rows){
+  if(!String(p).trim()&&!String(q).trim())continue;
+  if(!Number.isFinite(+p)||!(+p>0)||!Number.isSafeInteger(+q)||!(+q>0))return null;
+  qty+=+q;total+=+q*(+p);count++;
+ }
+ if(!count||qty>1e8||!Number.isFinite(total))return null;
+ return {qty,price:Number((total/qty).toFixed(8)),count};
+}
+function r381Options(){
+ return Array.from({length:21},(_,i)=>10-i).map(n=>'<option value="'+n+'" '+(n===0?'selected':'')+'>'+(n>0?'+':'')+n+'%</option>').join('');
+}
+function r381Mount(root,c,limit,apply){
+ const bind=root.querySelector('.r253-select-head'),holding=root.querySelector('.r252-holding');
+ if(!bind?.insertAdjacentHTML||!holding?.insertAdjacentHTML)return;
+ const style='min-width:0;width:100%;box-sizing:border-box;padding:6px 4px;border-radius:7px;border:1px solid #365565;color:#e7f4f7;background:#112b39;font-size:14px';
+ if(limit){
+  bind.insertAdjacentHTML('afterend','<div class="r381-entry" style="display:grid;grid-template-columns:1fr 1.4fr auto;gap:5px;margin:5px 0"><select style="'+style+'" aria-label="隔日漲跌幅">'+r381Options()+'</select><input style="'+style+'" inputmode="decimal" type="number" min="0.01" step="any" aria-label="自訂隔日價" placeholder="輸入價格"><button type="button" style="'+style+';width:auto;padding:5px 10px">試算</button><small style="grid-column:1/-1;color:#ffd48a" role="status"></small></div>');
+  const b=root.querySelector('.r381-entry'),sel=b.querySelector('select'),inp=b.querySelector('input'),msg=b.querySelector('small');
+  const set=pct=>{
+   const row=r381Price(c,limit,pct?sel.value:inp.value,pct);
+   if(!row){msg.textContent='請輸入 '+limit.down+' 至 '+limit.up+' 之間的有效跳動價位。原試算保留。';return;}
+   if(!apply(row)){msg.textContent='條件未通過，原試算保留。';return;}
+   if(!pct)sel.selectedIndex=-1;
+   inp.value=String(row.p);msg.textContent='試算 '+row.p+' 元（'+(row.pct>0?'+':'')+row.pct.toFixed(2)+'%）';
+  };
+  sel.onchange=()=>set(true);inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();set(false)}};
+  b.querySelector('button').onclick=()=>set(false);
+  root.querySelector('.r253-price-select').addEventListener('change',()=>{sel.selectedIndex=-1;inp.value='';msg.textContent=''});
+ }
+ holding.insertAdjacentHTML('beforeend','<details class="r381-lots" style="margin:7px 0;color:#c4deed;font-size:13px"><summary>多筆成本試算（元／股）</summary><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:5px 0"></div><button type="button" style="'+style+'">加入一筆</button><button type="button" style="'+style+';margin-top:5px">套用至上方成本與股數</button><p role="status">請填每股成本與股數，僅在此裝置計算。套用只儲存平均成本和總股數。</p></details>');
+ const box=root.querySelector('.r381-lots'),grid=box.querySelector('div'),buttons=box.querySelectorAll('button'),msg=box.querySelector('p');
+ const add=()=>{let i=grid.children.length/2+1;grid.insertAdjacentHTML('beforeend','<input type="number" step="any" inputmode="decimal" style="'+style+'" placeholder="成本 '+i+'" aria-label="第'+i+'筆每股成本"><input type="number" step="1" inputmode="numeric" style="'+style+'" placeholder="股數 '+i+'" aria-label="第'+i+'筆股數">')};
+ const calc=()=>{
+  const cells=[...grid.querySelectorAll('input')],r=cells.some(e=>e.validity?.badInput)?null:r381Batch(cells.filter((el,i)=>i%2===0).map((e,i)=>[e.value,cells[i*2+1].value]));
+  buttons[1].disabled=!r;
+  msg.textContent=r?r.count+' 筆，合計 '+r.qty+' 股，均價 '+r.price+' 元。套用後僅儲存合計。':'每筆請同時填正數成本與整數股數。空白列略過。';return r;
+ };
+ for(let i=0;i<4;i++)add();buttons[1].disabled=true;
+ grid.oninput=calc;buttons[0].onclick=add;
+ buttons[1].onclick=()=>{const r=calc();if(!r)return;
+  const ci=root.querySelector('.r82-cost-input'),qi=root.querySelector('.r91-qty-input'),unit=root.querySelector('.r258-unit');
+  if(unit)unit.value='shares';ci.value=String(r.price);qi.value=String(r.qty);
+  for(const el of [ci,qi])el.dispatchEvent(new Event('input',{bubbles:true}));
+  msg.textContent='已套用 '+r.qty+' 股，平均成本 '+r.price+' 元。';
+ };
+}
+function r381IndexStats(bars,price){
+ if(!Array.isArray(bars)||bars.length<60||!(Number.isFinite(price)&&price>0))return null;
+ const tail=bars.slice(-60);
+ if(tail.some((b,i)=>!(Number.isFinite(b?.[4])&&b[4]>0)||i&&(!(b[0]>tail[i-1][0])||Date.parse(b[0])-Date.parse(tail[i-1][0])>14*86400000)))return null;
+ const last=tail.at(-1);
+ if(price<last[4]*.9-.005||price>last[4]*1.1+.005)return null;
+ const ma=[5,10,20,60].map(n=>{const sum=tail.slice(1-n).reduce((s,b)=>s+b[4],0);return {n,touch:sum/(n-1),value:(sum+price)/n}});
+ return {date:last[0],price,change:100*(price/last[4]-1),ma};
+}
+function r381IndexPanel(result,matrix){
+ const last=matrix.at(-1),close=last?.[4];if(!r381IndexStats(matrix,close))return;
+ result.insertAdjacentHTML('beforeend','<details class="r381-ix" style="margin:7px 0;padding:7px;background:#0c2433;border-radius:8px;color:#d7e6ed;font-size:13px"><summary>隔日指數試算｜'+last[0]+' 收盤為基準</summary><div style="display:flex;gap:6px;margin:6px 0"><select aria-label="指數漲跌幅" style="min-width:0;width:26%;padding:6px">'+r381Options()+'</select><input aria-label="指數試算點位" style="width:44%;min-width:0;padding:6px" type="number" inputmode="decimal" step="0.01"><button style="width:25%;padding:5px" type="button">試算</button></div><div role="status"></div></details>');
+ const panel=result.querySelector('.r381-ix'),p=panel.querySelector('input'),s=panel.querySelector('select'),out=panel.querySelector('[role=status]');
+ const show=()=>{const a=r381IndexStats(matrix,Number(p.value));
+  if(!a){out.textContent='請輸入本次收盤上下 10% 內的點位。';return;}
+  out.innerHTML='<b>'+a.price.toFixed(2)+' 點（'+(a.change>0?'+':'')+a.change.toFixed(2)+'%）</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0">'+a.ma.map(x=>'<div style="background:#142e3b;border-radius:5px;padding:6px">MA'+x.n+' '+(Math.abs(a.price-x.value)<.00001?'貼線':a.price>x.value?'之上':'之下')+'<br>觸線 '+x.touch.toFixed(2)+'</div>').join('')+'</div><small>觸線點位以最近 4、9、19、59 個收盤計算。僅試算，不改變警報。</small>';
+ };
+ s.onchange=()=>{p.value=(close*(1+Number(s.value)/100)).toFixed(2);show()};s.onchange();
+ panel.querySelector('button').onclick=()=>{s.selectedIndex=-1;show()};
+ p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();s.selectedIndex=-1;show()}};
+}
+
