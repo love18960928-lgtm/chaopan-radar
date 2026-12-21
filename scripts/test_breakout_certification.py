@@ -4,8 +4,18 @@ from breakout_certification import certify_row, certify_universe
 
 def row(close=110, high=111, low=100, volume=200, phase='first', prevhigh=105):
     bars = [[f'2026-09-{i:02}', 100, 105, 95, 100, 100] for i in range(1,21)]
-    bars += [['2026-09-21',100,prevhigh,95,100,100],['2026-09-22',102,high,low,close,volume]]
-    return {'date':'2026-09-22','bars':bars,'breakoutSequence':{'phase':phase,'level':101,'initialDate':'2026-09-22'}}
+    days={'first':1,'second':2,'third':3,'fourth':4,'fourth_plus':4}.get(phase,1)
+    if days==1:
+        bars.append(['2026-09-21',100,prevhigh,95,100,100])
+    else:
+        for i in range(days-1):
+            bars.append([f'2026-09-{21+i:02}',102,max(103,prevhigh),99,103,100])
+    date=f'2026-09-{21+max(1,days-1):02}'
+    bars.append([date,102,high,low,close,volume])
+    initial=bars[-days][0]
+    return {'date':date,'close':close,'bars':bars,
+            'breakoutSequence':{'phase':phase,'level':101,'initialDate':initial}}
+
 
 class TestCertification(unittest.TestCase):
     def test_strong(self):

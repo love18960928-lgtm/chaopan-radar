@@ -79,7 +79,11 @@ function saveState(state,base){
  git(['push','origin',commit+':refs/heads/'+BRANCH]);return commit;
 }
 async function main(){
- const channels=getChannels();if(!channels.length){console.log('PUSH_NOT_CONFIGURED: add RADAR_WEB_PUSH_JSON or existing ntfy credentials');return;}
+ const channels=getChannels();if(!channels.length){
+  const message='PUSH_NOT_CONFIGURED: no push was sent. Configure RADAR_WEB_PUSH_JSON or the ntfy credentials.';
+  if(process.env.TEST_PUSH==='true')throw Error(message);
+  console.log('::warning::'+message);return;
+ }
  if(process.env.TEST_PUSH==='true'){for(const c of channels){await send(c,payload(null,null,true));console.log('TEST_PUSH_ACCEPTED',c);}return;}
  const doc=await verify(),r=classify(doc,new Date(),process.env.MANUAL==='true');
  if(!r){console.log('NO_ALERT: data date, calendar, integrity or freshness not verified');return;}

@@ -71,10 +71,43 @@ def backfill(bars, anchor, loader=history_month, target=120):
             fresh=loader(y,m); bars=merge(fresh,bars); print(f'History {y}-{m:02d}: {len(fresh)} bars; total {len(bars)}',flush=True)
         except Exception as e: print(f'History {y}-{m:02d}: {type(e).__name__}: {e}',flush=True)
     return bars
+# R381. Extend from the oldest verified month in small batches.
+def extend_months(bars, calendar, loader=history_month, limit=1200, batch=2):
+    if not bars or len(bars)>=limit:return bars
+    if calendar.get('schema')!='chaopan-taiex-daily-v1' or calendar.get('missingMonths')!=[]:return bars
+    dates=[b[0] for b in calendar['bars']]
+    if not dates or dates!=sorted(set(dates)) or dates[-1]!=calendar['asOf'] or bars[0][0] not in dates:return bars
+    for _ in range(batch):
+        if len(bars)>=limit:break
+        i=dates.index(bars[0][0])
+        if not i:break
+        anchor=dt.date.fromisoformat(dates[i-1])
+        month=dates[i-1][:7]
+        expected=[d for d in dates[:i] if d[:7]==month]
+        try:
+            fresh=loader(anchor.year,anchor.month)
+            if any(b[0][:7]!=month for b in fresh):raise ValueError('wrong month')
+            prior={b[0]:b for b in bars}
+            if any(b[0] in prior and b[1:5]!=prior[b[0]][1:5] for b in fresh):raise ValueError('conflicting overlap')
+            prefix=[b for b in fresh if b[0]<bars[0][0]]
+            if not prefix or [b[0] for b in prefix]!=expected:raise ValueError('incomplete month')
+            merged=merge(prefix,bars)
+            if any((dt.date.fromisoformat(b[0])-dt.date.fromisoformat(a[0])).days>20 or abs(b[4]/a[4]-1)>.35 for a,b in zip(merged[:len(prefix)],merged[1:])):raise ValueError('discontinuity')
+            bars=merged[-limit:]
+        except Exception as e:
+            print('R381 OTC history pending',month,type(e).__name__,flush=True);break
+    return bars
+
+
 def main():
     p=pathlib.Path('data/otc-daily.json'); fresh=parse(fetch('tpex_index')); old=json.loads(p.read_text()) if p.exists() else {'bars':[]}; bars=merge(old['bars'],fresh)
     print(f'OpenAPI: {len(fresh)} bars, {fresh[0][0]} to {fresh[-1][0]}',flush=True)
     bars=backfill(bars,dt.date.fromisoformat(fresh[-1][0])); print(f'Final: {len(bars)} bars, {bars[0][0]} to {bars[-1][0]}',flush=True)
     if len(bars)<120: raise ValueError(f'Only {len(bars)} valid bars; initial target 120; existing file preserved')
+    if os.environ.get('GITHUB_ACTIONS')=='true':
+        try:
+            cal=json.loads(pathlib.Path('data/taiex-daily.json').read_bytes())
+            bars=extend_months(bars,cal)
+        except Exception as ex:print('R381 OTC history deferred',type(ex).__name__)
     obj={'schema':'chaopan-otc-daily-v1','source':'TPEx/tpex_index','asOf':bars[-1][0],'bars':bars}; p.parent.mkdir(exist_ok=True); tmp=p.with_suffix('.tmp'); tmp.write_text(json.dumps(obj,ensure_ascii=False)); os.replace(tmp,p)
 if __name__=='__main__': main()

@@ -35,7 +35,75 @@ def payload(row, stock, day):
     if len(bars)==len(base):return None
     return {'schema':'chaopan-stock-history-r271','asOf':day,'market':row['market'],'code':row['code'],'volumeUnit':'lots','priceBasis':'raw','bars':bars}
 
-def build(root):
+# R381. Keep long display history separate from the collector's bounded strategy window.
+def previous_history(path, p):
+    if not path.is_file():return []
+    try:
+        old=json.loads(path.read_bytes())
+        if any(old.get(k)!=p[k] for k in ('schema','market','code','volumeUnit','priceBasis')):return []
+        oldbars=clean(old['bars']); recent=p['bars']
+        if oldbars[-1][0]!=old.get('asOf') or old['asOf']>p['asOf']:return []
+        prefix=[b for b in oldbars if b[0]<recent[0][0]]
+        common=oldbars[len(prefix):]
+        if not prefix or len(common)<20 or common!=recent[:len(common)]:return []
+        return prefix
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError):return []
+
+def older_sessions(root, by_market, day, fetch=None, batch=3):
+    # A separate bounded historical read per market. Never use the latest-day fallback.
+    import time, urllib.request, urllib.parse
+    import collector
+    calendar=json.loads((root/'data/taiex-daily.json').read_bytes())
+    if calendar.get('schema')!='chaopan-taiex-daily-v1' or calendar.get('missingMonths')!=[]:return {}
+    dates=[b[0] for b in calendar['bars']]
+    if not dates or dates!=sorted(set(dates)) or not all(iso(d) for d in dates) or dates[-1]!=calendar['asOf']:return {}
+    if not fetch:
+        def fetch(market,d):
+            if market=='上市':
+                url='https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?'+urllib.parse.urlencode(dict(response='json',date=d.replace('-',''),type='ALLBUT0999'))
+                parse=collector.parse_twse_rwd
+            else:
+                url='https://www.tpex.org.tw/www/zh-tw/afterTrading/otc?'+urllib.parse.urlencode(dict(response='json',date=d.replace('-','/'),type='EW',order='0',sort='asc'))
+                parse=collector.parse_otc_modern
+            time.sleep(1)
+            with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':collector.UA,'Accept':'application/json'}),timeout=7) as response:
+                raw=response.read(6000001)
+            if len(raw)>6000000:raise ValueError('oversized response')
+            return parse(json.loads(raw.decode('utf-8-sig')),d)
+    result={}
+    for market,anchor in by_market.items():
+        if anchor not in dates or anchor>=day:continue
+        i=dates.index(anchor); blocks=[]
+        for d in reversed(dates[max(0,i-batch):i]):
+            try:
+                got=fetch(market,d)
+                if len(got)<collector.MARKET_MINIMUM[market]:raise ValueError('partial market')
+                if any(r['bar'][0]!=d or r['market']!=market or r['code']!=k for k,r in got.items()):raise ValueError('wrong date or market')
+                blocks.append(got)
+            except Exception as e:
+                print('R381 stock optional history pending',market,d,type(e).__name__,flush=True);break
+        result[market]=(anchor,blocks)
+    return result
+
+def extend_one(p, path, row, older):
+    base=p['bars']; prefix=previous_history(path,p)
+    bars=(prefix+base)[-1200:]
+    anchor,blocks=older.get(p['market'],('',[]))
+    n=0
+    if bars[0][0]==anchor:
+        for batch in blocks:
+            if len(bars)>=1200:break
+            item=batch.get(p['code'])
+            if not item or not item.get('name') or item['name']!=row.get('name'):break
+            try:b=clean([item['bar']])[0]
+            except (TypeError,ValueError,KeyError,IndexError):break
+            gap=(dt.date.fromisoformat(bars[0][0])-dt.date.fromisoformat(b[0])).days
+            if not 0<gap<=20 or abs(bars[0][4]/b[4]-1)>.35:break
+            bars.insert(0,b);n+=1
+    return dict(p,bars=bars),n
+
+
+def build(root,scheduled=False):
     root=Path(root); uni=json.loads((root/'data/universe.json').read_text()); history=json.loads((root/'storage/history.json').read_text());day=uni.get('asOf')
     if not iso(day) or any((uni.get('marketAsOf') or {}).get(m)!=day for m in MARKETS):raise ValueError('universe session mismatch')
     rows=uni.get('rows');stocks=history.get('stocks')
@@ -46,6 +114,21 @@ def build(root):
         if key in index:raise ValueError('duplicate history identity')
         index[key]=s
     target=root/'data/stock-history';target.mkdir(parents=True,exist_ok=True)
+    older={};added=0
+    if scheduled:
+        try:
+            from collections import Counter
+            starts={k:Counter() for k in MARKETS}
+            for path in target.glob('*.json'):
+                if path.name=='report.json':continue
+                try:
+                    prev=json.loads(path.read_bytes());bars=prev['bars'];market=prev['market']
+                    if market in starts and 260<=len(bars)<1200 and iso(bars[0][0]) and prev['asOf']<=day:
+                        starts[market][bars[0][0]]+=1
+                except (ValueError,KeyError,IndexError,TypeError,OSError):continue
+            anchors={m:hist.most_common(1)[0][0] for m,hist in starts.items() if hist and hist.most_common(1)[0][1]>=20}
+            older=older_sessions(root,anchors,day)
+        except Exception as ex:print('R381 stock history deferred',type(ex).__name__)
     seen=set(); counts={'published':0,'no_extra':0,'rejected':0}; rejected=[]
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         temp=Path(tmp)
@@ -57,8 +140,12 @@ def build(root):
             except (ValueError,KeyError) as e:
                 counts['rejected']+=1;rejected.append({'market':market,'code':code,'reason':str(e)});continue
             if p is None:counts['no_extra']+=1;continue
+            p,n=extend_one(p,target/f'{MARKETS[market]}-{code}.json',r,older);added+=n
             (temp/f'{MARKETS[market]}-{code}.json').write_text(json.dumps(p,separators=(',',':'),ensure_ascii=False,allow_nan=False),encoding='utf-8');counts['published']+=1
         report={'schema':'chaopan-stock-history-report-r271','asOf':day,**counts,'rejectedRows':rejected}
+        if scheduled:
+            report['extraHistoryBars']=added
+            report['olderTradingDays']={m:len(v[1]) for m,v in older.items()}
         (temp/'report.json').write_text(json.dumps(report,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
         # Generated files only: remove stale, now-ineligible files from prior publication.
         names={p.name for p in temp.iterdir()}
@@ -68,4 +155,5 @@ def build(root):
     return report
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser();ap.add_argument('--root',default='.');args=ap.parse_args();r=build(args.root);print({k:v for k,v in r.items() if k!='rejectedRows'})
+    import os
+    ap=argparse.ArgumentParser();ap.add_argument('--root',default='.');args=ap.parse_args();r=build(args.root,scheduled=os.environ.get('GITHUB_ACTIONS')=='true');print({k:v for k,v in r.items() if k!='rejectedRows'})

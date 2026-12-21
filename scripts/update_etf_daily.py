@@ -146,6 +146,51 @@ def make_payload(codes,months,now,delay,fetch):
      'rows':rows,'warnings':warnings}
 
 
+# R381. Historical extension is optional and independent of today's core quote.
+def extend_etf_history(result,existing,calendar,now,fetch=None,batch=2):
+    from backfill_etf_history_r269 import checked_bars
+    if existing.get('schema')!=1 or existing.get('kind')!='etf-official-eod':return result
+    if calendar.get('schema')!='chaopan-taiex-daily-v1' or calendar.get('missingMonths')!=[]:return result
+    dates=[b[0] for b in calendar['bars']]
+    if not dates or dates!=sorted(set(dates)) or dates[-1]!=calendar['asOf']:return result
+    rows=result['rows'];current={x['code']:x for x in existing['rows']}
+    if not rows or len(current)!=len(existing['rows']):return result
+    if fetch is None:
+        def fetch(url):return get_json(url,timeout=8,retries=0)
+    out=list(rows);start=(now.toordinal()*2)%len(rows)
+    for shift in range(min(batch,len(rows))):
+        i=(start+shift)%len(rows);row=rows[i];code=row['code']
+        try:
+            if code not in current or not VALID_CODE.fullmatch(code):continue
+            prior=checked_bars(current[code],now);fresh=checked_bars(row,now)
+            if row['latestDate']<current[code]['latestDate']:continue
+            overlap=prior.keys()&fresh.keys()
+            if not overlap or any(prior[d]!=fresh[d] for d in overlap):continue
+            merged={**prior,**fresh};first=min(merged)
+            if len(merged)>=1200 or first not in dates:continue
+            j=dates.index(first)
+            if not j:continue
+            target=dates[j-1][:7];anchor=dt.date.fromisoformat(target+'-01')
+            offset=(now.year-anchor.year)*12+now.month-anchor.month
+            if offset<1:continue
+            expected=[d for d in dates[:j] if d.startswith(target)]
+            historical,issues=build_one(code,1,now,0,fetch,offset)
+            if issues or not historical:continue
+            older=checked_bars(historical,now)
+            if any(d[:7]!=target or d in merged and merged[d]!=b for d,b in older.items()):continue
+            prefix=[b for d,b in older.items() if d<first]
+            if not prefix or [b[0] for b in prefix]!=expected:continue
+            if (dt.date.fromisoformat(first)-dt.date.fromisoformat(prefix[-1][0])).days>20:continue
+            chain=prefix+[merged[first]]
+            if any(abs(b[4]/a[4]-1)>.35 for a,b in zip(chain,chain[1:])):continue
+            bars=prefix[-(1200-len(merged)):]+[merged[k] for k in sorted(merged)]
+            candidate=dict(row,bars=bars,barCount=len(bars))
+            checked_bars(candidate,now);out[i]=candidate
+            print('R381 ETF history',code,target,len(bars))
+        except Exception as exc:print('R381 ETF optional history pending',code,type(exc).__name__)
+    return dict(result,rows=out)
+
+
 def main(argv=None):
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--config',default='data/etf-watchlist.json')
@@ -160,6 +205,14 @@ def main(argv=None):
     if not isinstance(codes,list) or not codes or any(not isinstance(c,str) or not VALID_CODE.fullmatch(c) for c in codes):
         raise ValueError('ETF watchlist codes invalid')
     result=make_payload(list(dict.fromkeys(codes)),args.months,now,args.delay,get_json)
+    # Enabled only for the archive supplied to the existing EOD merge step.
+    import os
+    if os.environ.get('GITHUB_ACTIONS')=='true' and args.output=='/tmp/r188-etf-fetched.json' and not args.today:
+        try:
+            old=json.loads(Path('data/etf-daily.json').read_bytes())
+            cal=json.loads(Path('data/taiex-daily.json').read_bytes())
+            result=extend_etf_history(result,old,cal,now)
+        except Exception as ex:print('R381 ETF history deferred',type(ex).__name__)
     dest=Path(args.output);dest.parent.mkdir(parents=True,exist_ok=True)
     temp=dest.with_suffix('.tmp')
     temp.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
