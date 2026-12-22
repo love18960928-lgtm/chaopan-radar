@@ -137,7 +137,7 @@ def assess_stock(st, snapshot_row, context, asof):
                   'opportunityScore':None,'decision':'資料不足','relMarket5Pct':None,'relSector5Pct':None})
         c['bars']=b[-260:];return c
     n=len(b)
-    c['bars']=[[x[0],float(x[1]),float(x[2]),float(x[3]),float(x[4]),round(float(x[5]))] for x in b[-260:]]
+    c['bars']=[[x[0],float(x[1]),float(x[2]),float(x[3]),float(x[4]),float(x[5])] for x in b[-260:]]
     c['date']=asof
     # Publish up to 260 verified daily candles so six-line confirmation can
     # independently calculate MA240 and its recent slope. Keep maAll diagnostics.
@@ -145,7 +145,7 @@ def assess_stock(st, snapshot_row, context, asof):
     close_series=[float(z[4]) for z in b]
     ma_values={str(d):round(mean(close_series[-d:]),3) if n>=d else None for d in average_days}
     c['maAll']={'asOf':asof,'count':n,'values':ma_values}
-    c['open']=float(b[-1][1]);c['high']=float(b[-1][2]);c['low']=float(b[-1][3]);c['close']=float(b[-1][4]);c['lots']=round(float(b[-1][5]))
+    c['open']=float(b[-1][1]);c['high']=float(b[-1][2]);c['low']=float(b[-1][3]);c['close']=float(b[-1][4]);c['lots']=float(b[-1][5])
     if n>1 and b[-2][4]>0:c['changePct']=round(100*(b[-1][4]/b[-2][4]-1),2)
     if n<61:
         short=cycle_judgement(b,market_breadth=context.get('breadthMa20',{}).get(st['market']))

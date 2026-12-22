@@ -92,7 +92,7 @@ def structure_evidence(bars):
         necks.append({'price':_p(level),'date':price_anchor['date'],
                       'priceAnchorDate':price_anchor['date'], 'representativeDate':reference['date'],
                       'volumeLots':price_anchor['volumeLots'], 'representativeVolumeLots':reference['volumeLots'],
-                      'sourceCount':len(group),'status':status,'todayCross':crosses_today,
+                      'formedIndex':formed,'sourceCount':len(group),'status':status,'todayCross':crosses_today,
                       'promotedSupport':support_hold,'retestCount':len(retests)})
         if support_hold:
             promoted.append({'kind':'neckRetest','label':'突破頸線後回測成立',

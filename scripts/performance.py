@@ -60,11 +60,32 @@ def update_diary(existing_events, allstocks, candidates, date, signal_rules_vers
     summary['warning']='同版規則前瞻追蹤，舊版事件不混入新版勝率；樣本不足30不顯示統計。尚未處理除權息、滑價差異、下市偏差與實際成交限制。'
     return summary,events
 
-def calendar_diary(existing, stocks, rows, day, generated, calendar):
+def modeled_fixed_stop(window, stop):
+    """Research only: fixed neckline stop, 2R target from next opening.
+    Stop first on same-bar ambiguity, gap through stop uses open.
+    """
+    try:
+        stop=float(stop); entry=float(window[0][1])
+    except (TypeError,ValueError,IndexError):return {'status':'noStop'}
+    if not 0<stop<entry:return {'status':'invalidRisk'}
+    target=entry+2*(entry-stop)
+    for b in window:
+        o,h,l,c=map(float,b[1:5])
+        if h==l:return {'status':'lockedExitUnresolved'}
+        if o<=stop:exit_price=o;reason='gapStop'
+        elif o>=target:exit_price=target;reason='target'
+        elif l<=stop:exit_price=stop;reason='stopFirst'
+        elif h>=target:exit_price=target;reason='target'
+        else:continue
+        break
+    else:exit_price=float(window[-1][4]);reason='timeExit'
+    return {'status':'modeled','reason':reason,'exitDate':b[0],'entry':entry,'stop':stop,'target':target,
+            'netReturnPct':round(100*(exit_price/entry-1)-MODEL_ROUNDTRIP_COST_PCT,2)}
+
+def calendar_diary(existing, stocks, rows, day, generated, calendar, version="r383-calendar-research"):
     """Separate research series. Generation time cannot establish public delivery."""
     import datetime as dt
     from collections import Counter
-    version='r383-calendar-research'
     now=dt.datetime.fromisoformat(generated)
     local=now.astimezone(dt.timezone(dt.timedelta(hours=8)))
     dates=[b[0] for b in calendar.get('bars',[])]
@@ -73,6 +94,7 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
     events=[dict(e) for e in existing]
     cohort=[e for e in events if e.get('signalRulesVersion')==version]
     timely=local.date().isoformat()==day and local.hour>=14
+    strict=version=='r385-calendar-research'
     if timely and not any(e['date']==day for e in cohort):
         seen=set()
         for r in rows:
@@ -81,7 +103,7 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
             seen.add(key)
             e=dict(date=day,market=key[0],code=key[1],name=r.get('name'),signalClose=r['close'],
                    signalRulesVersion=version,generatedAt=generated,publishedAt=None,
-                   neck=r.get('neck'),onePriceLimit=r.get('onePriceLimit',False))
+                   neck=((r.get('breakoutSequence') or {}).get('level') or r.get('neck')) if strict else r.get('neck'),onePriceLimit=r.get('onePriceLimit',False))
             events.append(e)
             cohort.append(e)
     index={d:i for i,d in enumerate(dates)} if valid else {}
@@ -102,6 +124,7 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
             continue
         e.pop('recheckDeferred',None)
         e.update(nextOpen=None,fillableModel=False,maxDrawdown10Pct=None)
+        if strict:e['fixedStopResearch20']={'status':'notEvaluated'}
         for h in (5,10,20):
             field='status'+str(h)
             gross=f'return{h}Pct'
@@ -113,7 +136,10 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
             window=dates[i+1:min(i+h+1,index[day]+1)]
             first=bars.get(window[0]) if window else None
             if not window:e[field]='pending';continue
-            if not first or not first[5] or first[1]<=0:e[field]='noEntry';continue
+            if strict and any(e['date']<a['date']<=window[-1] for a in stocks.get(key,{}).get('knownCompanyActions',[])):
+                e[field]='corporateActionUnresolved';continue
+            if not first or first[1]<=0:e[field]='missingEntrySession' if strict else 'noEntry';continue
+            if not first[5]:e[field]='noEntry';continue
             e['nextOpen']=first[1]
             if first[2]==first[3]:e[field]='locked';continue
             e['fillableModel']=True
@@ -124,8 +150,9 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
             e[field]='evaluated'
             e[gross]=round(100*(bars[window[-1]][4]/first[1]-1),2)
             e[net]=round(e[gross]-MODEL_ROUNDTRIP_COST_PCT,2)
+            if strict and h==20:e['fixedStopResearch20']=modeled_fixed_stop([bars[d] for d in window],e.get('neck'))
             if h==10:e['maxDrawdown10Pct']=round(min(0,100*(min(bars[d][3] for d in window)/first[1]-1)),2)
-    summary['notYetEvaluable']=sum(e['nextOpen'] is None for e in cohort)
+    summary['notYetEvaluable']=sum(e.get('nextOpen') is None for e in cohort)
     for h in (5,10,20):
         summary[f'outcomes{h}']=dict(Counter(e[f'status{h}'] for e in cohort))
         for col,win,avg in [('return','winRate','avgReturn'),('netReturn','netWinRate','netAvgReturn')]:
@@ -133,4 +160,25 @@ def calendar_diary(existing, stocks, rows, day, generated, calendar):
             summary[f'sample{h}']=len(v)
             summary[win+str(h)]=round(100*sum(x>0 for x in v)/len(v),1) if len(v)>=30 else None
             summary[avg+str(h)]=round(sum(v)/len(v),2) if len(v)>=30 else None
+    if strict:
+        summary['method']='同版候選池確認訊號；按交易日，隔日開盤假設成交；僅研究，不是組合績效'
+        summary['warning']='未驗證公開發布時間、完整權息及實際成交；缺失樣本保留，條件報酬不可當整體勝率。'
+        summary['publicationVerified']=False
+        summary['fixedStopResearch20Outcomes']=dict(Counter((e.get('fixedStopResearch20') or {}).get('status','notEvaluated') for e in cohort))
+        for h in (5,10,20):
+            mature=[e for e in cohort if e['date'] in index and index[day]-index[e['date']]>=h]
+            vals=[e.get(f'netReturn{h}Pct') for e in mature if e.get(f'status{h}')=='evaluated']
+            vals=[v for v in vals if v is not None]
+            total=len(mature)
+            wins=sum(v>0 for v in vals)
+            known_no_entry=sum(e.get(f'status{h}') in ('noEntry','locked') for e in mature)
+            unknown=total-len(vals)-known_no_entry
+            summary[f'coverageAudit{h}']={'mature':total,'evaluated':len(vals),'modelNoEntry':known_no_entry,'unresolved':unknown,
+                'calendarUnknown':sum(e['date'] not in index for e in cohort),
+                'netPositiveSignalRateBoundsPct':[round(100*wins/total,2),round(100*(wins+unknown)/total,2)] if total else None}
+            # No overall point estimate inferred by dropping unobservable events.
+            summary[f'conditionalNetWinRate{h}']=summary[f'netWinRate{h}']
+            summary[f'conditionalNetAvgReturn{h}']=summary[f'netAvgReturn{h}']
+            if unknown or known_no_entry or summary[f'coverageAudit{h}']['calendarUnknown']:
+                for col in ('winRate','avgReturn','netWinRate','netAvgReturn'):summary[col+str(h)]=None
     return summary,events

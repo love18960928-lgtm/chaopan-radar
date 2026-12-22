@@ -34,8 +34,12 @@ class RecentNecklineAudit(unittest.TestCase):
         self.assertEqual(r['unifiedStage'],'近期大量K頸線跌回／風險優先')
         self.assertTrue(r['riskFirst']);self.assertFalse(r['priceBreakout'])
         self.assertLessEqual(r['unifiedScore'],15)
-        self.assertEqual(r['cycle']['initialDate'],'2026-10-02')
-        self.assertEqual(r['cycle']['level'],340)
+        # The 65-bar fixture has only 54 bars before Oct 2; v2.4 needs 55.
+        # Cannot verify an older 340 neckline using this truncated history.
+        prefix=[x for x in self.b if x[0]<'2026-10-02']
+        self.assertEqual(len(prefix),54)
+        self.assertEqual(unified_structure(prefix).get('recentResistanceLevels',[]),[])
+        self.assertIsNone(r['cycle'])
     def test_no_false_positive_before_second_failure_close(self):
         b=self.b[:-1]
         self.assertIsNone(self.flag(b))

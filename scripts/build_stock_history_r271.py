@@ -15,7 +15,7 @@ def iso(s):
     try:return isinstance(s,str) and dt.date.fromisoformat(s).isoformat()==s
     except (ValueError,TypeError):return False
 
-def clean(bars):
+def clean(bars, exact=False):
     if not isinstance(bars,list) or not bars:raise ValueError('missing bars')
     out=[]
     for b in bars:
@@ -24,16 +24,17 @@ def clean(bars):
         if any(type(x) not in (int,float) or not math.isfinite(x) for x in vals):raise ValueError('invalid numeric value')
         o,h,l,c,v=vals
         if not (0<l<=min(o,c)<=max(o,c)<=h and v>=0):raise ValueError('invalid candle')
-        out.append([b[0],float(o),float(h),float(l),float(c),round(v)])
+        out.append([b[0],float(o),float(h),float(l),float(c),float(v) if exact else round(v)])
     return out
 
 def payload(row, stock, day):
     if row.get('date')!=day or row.get('market')!=stock.get('market') or row.get('code')!=stock.get('code'):raise ValueError('identity/date mismatch')
-    base=clean(row.get('bars')); bars=clean(stock.get('bars'))[-1200:]
+    exact=row.get('volumePrecision')=='decimalLots'
+    base=clean(row.get('bars'),exact); bars=clean(stock.get('bars'),exact)[-1200:]
     if base[-1][0]!=day or bars[-1][0]!=day or base[-1][4]!=row.get('close'):raise ValueError('latest close mismatch')
     if len(bars)<len(base) or bars[-len(base):]!=base:raise ValueError('overlap mismatch')
     if len(bars)==len(base):return None
-    return {'schema':'chaopan-stock-history-r271','asOf':day,'market':row['market'],'code':row['code'],'volumeUnit':'lots','priceBasis':'raw','bars':bars}
+    return {'schema':'chaopan-stock-history-r271','asOf':day,'market':row['market'],'code':row['code'],'volumeUnit':'lots','priceBasis':'raw','bars':bars,**({'volumePrecision':'decimalLots'} if exact else {})}
 
 # R381. Keep long display history separate from the collector's bounded strategy window.
 def previous_history(path, p):
@@ -41,11 +42,14 @@ def previous_history(path, p):
     try:
         old=json.loads(path.read_bytes())
         if any(old.get(k)!=p[k] for k in ('schema','market','code','volumeUnit','priceBasis')):return []
-        oldbars=clean(old['bars']); recent=p['bars']
+        old_exact=old.get('volumePrecision')=='decimalLots';new_exact=p.get('volumePrecision')=='decimalLots'
+        oldbars=clean(old['bars'],old_exact); recent=p['bars']
         if oldbars[-1][0]!=old.get('asOf') or old['asOf']>p['asOf']:return []
         prefix=[b for b in oldbars if b[0]<recent[0][0]]
         common=oldbars[len(prefix):]
-        if not prefix or len(common)<20 or common!=recent[:len(common)]:return []
+        compare=recent[:len(common)]
+        if new_exact and not old_exact:compare=clean(compare)
+        if not prefix or len(common)<20 or common!=compare:return []
         return prefix
     except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError):return []
 
@@ -95,12 +99,12 @@ def extend_one(p, path, row, older):
             if len(bars)>=1200:break
             item=batch.get(p['code'])
             if not item or not item.get('name') or item['name']!=row.get('name'):break
-            try:b=clean([item['bar']])[0]
+            try:b=clean([item['bar']],p.get('volumePrecision')=='decimalLots')[0]
             except (TypeError,ValueError,KeyError,IndexError):break
             gap=(dt.date.fromisoformat(bars[0][0])-dt.date.fromisoformat(b[0])).days
             if not 0<gap<=20 or abs(bars[0][4]/b[4]-1)>.35:break
             bars.insert(0,b);n+=1
-    return dict(p,bars=bars),n
+    return dict(p,bars=bars,**({'legacyPrefixVolumeMayBeRounded':True} if prefix and p.get('volumePrecision')=='decimalLots' else {})),n
 
 
 def build(root,scheduled=False):

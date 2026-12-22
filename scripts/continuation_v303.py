@@ -62,6 +62,12 @@ def continuation_context(bars, recorded_event=None):
         ix=next((j for j,x in enumerate(b) if str(x[0])==str(recorded_event['initialDate'])),None)
         if ix is not None and ix<n and float(recorded_event['level'])>0:
             candidates.append((ix,float(recorded_event['level']),'既有大量K突破事件'))
+    # Range events include failures; the active episode below is deliberately
+    # survivor-conditioned and must not be used as a historical sample.
+    base['rangeEventAudit']=[{'date':b[i][0],'level':level,
+        'firstFailureDate':next((b[j][0] for j in range(i+1,n) if c[j]<=level),None)}
+        for i,level,source in candidates if source=='歷史32日區間高點']
+    base['episodeScope']='active-only; rangeEventAudit retains failed range events'
     eligible=[]
     for i,level,source in candidates:
         # A genuinely continuous closing hold; two consecutive breaks terminate

@@ -1,0 +1,266 @@
+{
+  "backtest": {
+    "end": "2026-12-21",
+    "picks": [
+      "上市2454",
+      "上市2330",
+      "上市1101",
+      "上市2401",
+      "上市4108",
+      "上市8016",
+      "上櫃3691",
+      "上櫃6240"
+    ],
+    "start": "2026-10-16",
+    "checks": 360,
+    "missing": 0,
+    "signals": 10,
+    "selection": "two named stocks plus six deterministic code positions with >=120 bars before start; stored universe may omit delisted symbols",
+    "timingViolations": [],
+    "sample": {
+      "recorded": 10,
+      "cohortRecorded": 10,
+      "legacyRecorded": 0,
+      "evaluatedRulesVersion": "r385-calendar-research",
+      "calendarReady": true,
+      "researchOnly": true,
+      "method": "同版候選池確認訊號；按交易日，隔日開盤假設成交；僅研究，不是組合績效",
+      "warning": "未驗證公開發布時間、完整權息及實際成交；缺失樣本保留，條件報酬不可當整體勝率。",
+      "notYetEvaluable": 1,
+      "outcomes5": {
+        "evaluated": 9,
+        "pending": 1
+      },
+      "sample5": 9,
+      "winRate5": null,
+      "avgReturn5": null,
+      "netWinRate5": null,
+      "netAvgReturn5": null,
+      "outcomes10": {
+        "evaluated": 7,
+        "pending": 3
+      },
+      "sample10": 7,
+      "winRate10": null,
+      "avgReturn10": null,
+      "netWinRate10": null,
+      "netAvgReturn10": null,
+      "outcomes20": {
+        "evaluated": 4,
+        "pending": 6
+      },
+      "sample20": 4,
+      "winRate20": null,
+      "avgReturn20": null,
+      "netWinRate20": null,
+      "netAvgReturn20": null,
+      "publicationVerified": false,
+      "fixedStopResearch20Outcomes": {
+        "lockedExitUnresolved": 1,
+        "invalidRisk": 2,
+        "modeled": 1,
+        "notEvaluated": 6
+      },
+      "coverageAudit5": {
+        "mature": 9,
+        "evaluated": 9,
+        "modelNoEntry": 0,
+        "unresolved": 0,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          33.33,
+          33.33
+        ]
+      },
+      "conditionalNetWinRate5": null,
+      "conditionalNetAvgReturn5": null,
+      "coverageAudit10": {
+        "mature": 7,
+        "evaluated": 7,
+        "modelNoEntry": 0,
+        "unresolved": 0,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          28.57,
+          28.57
+        ]
+      },
+      "conditionalNetWinRate10": null,
+      "conditionalNetAvgReturn10": null,
+      "coverageAudit20": {
+        "mature": 4,
+        "evaluated": 4,
+        "modelNoEntry": 0,
+        "unresolved": 0,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          0.0,
+          0.0
+        ]
+      },
+      "conditionalNetWinRate20": null,
+      "conditionalNetAvgReturn20": null
+    },
+    "archivedSignalReplay": {
+      "recorded": 1421,
+      "cohortRecorded": 1421,
+      "legacyRecorded": 0,
+      "evaluatedRulesVersion": "r385-calendar-research",
+      "calendarReady": true,
+      "researchOnly": true,
+      "method": "同版候選池確認訊號；按交易日，隔日開盤假設成交；僅研究，不是組合績效",
+      "warning": "未驗證公開發布時間、完整權息及實際成交；缺失樣本保留，條件報酬不可當整體勝率。",
+      "notYetEvaluable": 121,
+      "outcomes5": {
+        "evaluated": 1099,
+        "locked": 40,
+        "missingEntrySession": 20,
+        "missingSession": 23,
+        "pending": 239
+      },
+      "sample5": 1099,
+      "winRate5": null,
+      "avgReturn5": null,
+      "netWinRate5": null,
+      "netAvgReturn5": null,
+      "outcomes10": {
+        "evaluated": 937,
+        "locked": 40,
+        "missingSession": 36,
+        "missingEntrySession": 20,
+        "pending": 388
+      },
+      "sample10": 937,
+      "winRate10": null,
+      "avgReturn10": null,
+      "netWinRate10": null,
+      "netAvgReturn10": null,
+      "outcomes20": {
+        "evaluated": 423,
+        "locked": 40,
+        "missingSession": 36,
+        "missingEntrySession": 20,
+        "pending": 902
+      },
+      "sample20": 423,
+      "winRate20": null,
+      "avgReturn20": null,
+      "netWinRate20": null,
+      "netAvgReturn20": null,
+      "publicationVerified": false,
+      "fixedStopResearch20Outcomes": {
+        "modeled": 331,
+        "invalidRisk": 88,
+        "notEvaluated": 998,
+        "lockedExitUnresolved": 4
+      },
+      "coverageAudit5": {
+        "mature": 1173,
+        "evaluated": 1099,
+        "modelNoEntry": 34,
+        "unresolved": 40,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          27.79,
+          31.2
+        ]
+      },
+      "conditionalNetWinRate5": 29.7,
+      "conditionalNetAvgReturn5": -3.37,
+      "coverageAudit10": {
+        "mature": 1017,
+        "evaluated": 937,
+        "modelNoEntry": 30,
+        "unresolved": 50,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          22.22,
+          27.14
+        ]
+      },
+      "conditionalNetWinRate10": 24.1,
+      "conditionalNetAvgReturn10": -6.1,
+      "coverageAudit20": {
+        "mature": 486,
+        "evaluated": 423,
+        "modelNoEntry": 17,
+        "unresolved": 46,
+        "calendarUnknown": 0,
+        "netPositiveSignalRateBoundsPct": [
+          16.67,
+          26.13
+        ]
+      },
+      "conditionalNetWinRate20": 19.1,
+      "conditionalNetAvgReturn20": -11.22
+    }
+  },
+  "integration": {
+    "asOf": "2026-12-21",
+    "savedUniverseCount": 1966,
+    "oldCandidates": 273,
+    "newCandidates": 758,
+    "added": 519,
+    "removed": 34,
+    "allCanonicalFieldsMatch": true,
+    "rawRecomputedRows": 8,
+    "rawRecomputedCandidates": 2,
+    "longHistoryOverlapVerified": 8
+  },
+  "collectorSimulation": {
+    "fetchCalls": 2,
+    "saved": [
+      "history.json",
+      "universe.json",
+      "radar.json"
+    ],
+    "candidateCount": 758,
+    "legacySignalsRetained": 1424,
+    "allCandidatesHaveInvestment": true,
+    "coverage": {
+      "上市": {
+        "previousDate": "2026-12-18",
+        "previousCount": 1093,
+        "observedCount": 1091,
+        "missingFromPriorCodes": [
+          "1418",
+          "1516",
+          "2314",
+          "5906",
+          "6921"
+        ],
+        "note": "前日有行情、當日缺少：可能停牌、下市或資料缺失，未確認原因"
+      },
+      "上櫃": {
+        "previousDate": "2026-12-18",
+        "previousCount": 877,
+        "observedCount": 875,
+        "missingFromPriorCodes": [
+          "2718",
+          "2948",
+          "2949",
+          "3064",
+          "3629",
+          "4413",
+          "4530",
+          "5601",
+          "6210",
+          "6588",
+          "6730",
+          "6856",
+          "6904",
+          "7713",
+          "8923"
+        ],
+        "note": "前日有行情、當日缺少：可能停牌、下市或資料缺失，未確認原因"
+      }
+    }
+  },
+  "testSummary": {
+    "pythonFull": 529,
+    "pythonFinalFocused": 59,
+    "jsScripts": 56,
+    "r267Retest": "9/9",
+    "r271Final": "8/8"
+  }
+}

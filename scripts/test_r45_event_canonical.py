@@ -29,7 +29,15 @@ class CanonicalEventTests(unittest.TestCase):
         self.assertEqual(second['neck'],first['neck'])
         self.assertEqual(second['secondaryCrossedNeck'],34.9)
         # Historical recross is deliberately NOT the original breakout's second candle.
-        self.assertEqual(cycle_judgement(self.prefix('2026-10-13')['bars'])['breakoutSequence']['phase'],'reclaim-follow')
+        result=cycle_judgement(self.prefix('2026-10-13')['bars'])
+        self.assertEqual(result['breakoutSequence']['phase'],'follow')
+        self.assertFalse(result['priceBreakout'])
+        self.assertEqual(result['cycle']['eventDate'],'2026-10-07')
+        self.assertEqual(result['cycle']['level'],32.0)
+        self.assertEqual(result['cycle']['levelKnownBy'],'2026-10-06')
+        from structure_v24 import unified_structure
+        before=self.prefix('2026-10-06')['bars']
+        self.assertIn(32.0,[x['price'] for x in unified_structure(before)['recentResistanceLevels']])
 
     def test_first_result_not_affected_by_future(self):
         early=scan_stock(self.prefix('2026-10-12'))

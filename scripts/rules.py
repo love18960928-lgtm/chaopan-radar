@@ -77,13 +77,13 @@ def scan_stock(stock, detect_follow=True, include_all=False):
         return None
     vol_ratio=round(vol/avg10,2) if avg10 else 0
     prev_close=float(bars[-2][4])
-    pct90=percentile([float(b[5]) for b in history], .9)
     anchors=[]
     first_index=len(bars)-1-len(history)
     for j,b in enumerate(history):
         i=first_index+j
         prev20=bars[max(0,i-20):i]
         if len(prev20)<20:continue
+        pct90=percentile([float(r[5]) for r in bars[max(0,i-120):i]], .9)
         a_vol=float(b[5]);a_high=float(b[2]);
         if not(a_vol>=pct90 and a_vol>=1.8*mean(float(r[5]) for r in prev20)):
             continue

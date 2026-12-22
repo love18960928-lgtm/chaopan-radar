@@ -48,7 +48,7 @@ def _volume_flow(b, span=12):
     return round(mean(up)/mean(down),2)
 
 
-def _events_from_levels(b,structure,lookback=45):
+def _events_from_levels(b,structure,lookback=45,prefix_cache=None):
     """Select last cross by original dated resistance; distinguish initial/reclaim.
 
     A resistance must be formed at least 2 bars before the cross, and no
@@ -56,16 +56,26 @@ def _events_from_levels(b,structure,lookback=45):
     the last member in the group: conservative to avoid hindsight.
     """
     n=len(b); out=[]
+    if prefix_cache is None:prefix_cache={}
+    # Current zones may discover possible event dates, but are NOT proof of
+    # historical resistance. Reconstruct the zone using data through day i-1.
     zones=structure.get('recentResistanceLevels',[])
+    possible={n-1}
     for z in zones:
         level=float(z['price']);formed=z.get('formedIndex',n)
-        for i in range(max(1,n-lookback),n):
-            if formed>i-2 or not (b[i-1][4]<=level<b[i][4]):continue
-            had_earlier=any(b[j][4]>level for j in range(max(formed+1,0),i))
-            # no lookahead and no volume requirement for first PRICE cross
+        for i in range(max(55,n-lookback),n):
+            if formed<=i-2 and b[i-1][4]<=level<b[i][4]:
+                possible.add(i)
+    for i in sorted(possible):
+        if i<55 or b[i][4]<=b[i-1][4]:continue
+        key=(b[0][0],b[i-1][0])
+        if key not in prefix_cache:prefix_cache[key]=unified_structure(b[:i])
+        for z in prefix_cache[key].get('recentResistanceLevels',[]):
+            level=float(z['price']);formed=z.get('formedIndex',i)
+            if formed>i-2 or not b[i-1][4]<=level<b[i][4]:continue
             out.append({'idx':i,'date':b[i][0],'level':level,
-                        'oldLevelDate':z['date'],'previouslyCrossed':had_earlier,
-                        'strength':z['strength']})
+                        'oldLevelDate':z['date'],'previouslyCrossed':any(b[j][4]>level for j in range(formed+1,i)),
+                        'strength':z['strength'],'levelKnownBy':b[i-1][0]})
     if not out:return None
     # Latest crossing of a level belongs to earliest unbroken episode up to
     # 15 days. Explicitly prioritize currently active level over stale events.
@@ -77,12 +87,6 @@ def _events_from_levels(b,structure,lookback=45):
     stable=[e for e in nearby if e['idx']>=n-8 and not any(b[j][4]<e['level']*.94 for j in range(e['idx']+1,n))]
     latest=(min(stable,key=lambda x:(x['idx'],-x['strength'])) if stable else
             max(nearby,key=lambda x:(x['idx'],-abs(current/x['level']-1),x['strength'])))
-    # Pin the original event price as it was known on that date. Later
-    # cluster extensions cannot retroactively move the entry anchor.
-    anchored=unified_structure(b[:latest['idx']+1])
-    if anchored.get('priceBreakout') and anchored.get('primaryNeckline'):
-        original=float(anchored['primaryNeckline'])
-        if abs(original/latest['level']-1)<.025:latest={**latest,'level':original}
     same=sorted((e for e in out if abs(e['level']/latest['level']-1)<.009),key=lambda x:x['idx'])
     begin=latest
     for e in reversed(same):
@@ -198,8 +202,9 @@ def _recent_high_volume_neckline_failure(b, base, lookback=20):
             'failurePct':round(100*(level-b[-1][4])/level,2)}
 
 
-def cycle_judgement(b, structure=None, market_breadth=None):
+def cycle_judgement(b, structure=None, market_breadth=None, _prefix_cache=None):
     b=_valid_bars(b);base=structure if structure is not None else unified_structure(b)
+    if _prefix_cache is None:_prefix_cache={}
     r={**base,'rules':'recent-cycle-v2.5','cycle':None,'signalQuality':None,
        'entryReadiness':'資料不足','holdGuidance':'不適用','regime':'資料不足',
        'marketBreadthAboveMA20Pct':market_breadth,'setupEvidence':{},
@@ -221,14 +226,16 @@ def cycle_judgement(b, structure=None, market_breadth=None):
     regime=('盤整／缺乏方向' if adx is not None and adx<20 else
             '趨勢明顯' if adx is not None and adx>=25 else '過渡／方向待確認')
     if market_breadth is not None and market_breadth<40:regime+='；市場廣度偏弱'
-    event=_events_from_levels(b,base)
+    event=_events_from_levels(b,base,prefix_cache=_prefix_cache)
     # Preserve the ORIGINAL dated breakout episode when today's recalculated
     # resistance zones move or disappear. Use only earlier prefixes (no future
     # candles) and never re-label a recross as a new first breakout.
     if event is None or (event and event['idx'] >= len(b)-2):
         for lag in range(1, min(5, len(b)-61)+1):
             prefix=b[:-lag]
-            prior=_events_from_levels(prefix, unified_structure(prefix))
+            key=(prefix[0][0],prefix[-1][0])
+            if key not in _prefix_cache:_prefix_cache[key]=unified_structure(prefix)
+            prior=_events_from_levels(prefix,_prefix_cache[key],prefix_cache=_prefix_cache)
             if prior and prior['idx'] >= len(prefix)-5 and .94*prior['level'] <= b[-1][4] <= 1.18*prior['level'] and (event is None or (prior['idx'] < event['idx'] and abs(prior['level']/event['level']-1)<.025)):
                 event=prior
                 break
@@ -280,7 +287,7 @@ def cycle_judgement(b, structure=None, market_breadth=None):
             profit_review='已偏離最初突破收盤價超過5%：留意移動防守和價差風險，非強制隔日賣出'
         elif since>0:
             profit_review='仍追蹤原頸線；是否續抱需看收盤是否守住、量價和個人持有成本'
-        cycle={'level':lvl,'initialDate':event['initialDate'], 'eventDate':event['date'],
+        cycle={'level':lvl,'initialDate':event['initialDate'], 'eventDate':event['date'],'levelKnownBy':event['levelKnownBy'],
                'daysSinceFirst':since,'firstHistoricalBreakout':fresh,
                'hadBelow':bool(below),'reclaimCount':len(recaptures),
                'initialVolumeRatio':round(init_ratio,2),
@@ -300,7 +307,7 @@ def cycle_judgement(b, structure=None, market_breadth=None):
         if base.get('priceBreakout'):
             # A current crossing may be a reclaim of yesterday's *known*
             # failed cycle. Only consult the previous prefix (no future bars).
-            prior=cycle_judgement(b[:-1]) if len(b)>61 else None
+            prior=cycle_judgement(b[:-1],_prefix_cache=_prefix_cache) if len(b)>61 else None
             old_cycle=(prior or {}).get('cycle')
             old_level=(old_cycle or {}).get('level')
             r['priceBreakout']=False
@@ -322,7 +329,7 @@ def cycle_judgement(b, structure=None, market_breadth=None):
     # A new close above the same old level after a documented reclaim is
     # confirmation of that reclaim, not a brand-new first breakout candle.
     if event and stage=='近期首次突破／待驗證' and len(b)>61:
-        prior=cycle_judgement(b[:-1])
+        prior=cycle_judgement(b[:-1],_prefix_cache=_prefix_cache)
         prior_level=(prior.get('cycle') or {}).get('level')
         if prior_level and '重新站回' in prior.get('unifiedStage','') and close>=prior_level*1.005:
             stage='重新站回後確認觀察'
@@ -402,7 +409,7 @@ def cycle_judgement(b, structure=None, market_breadth=None):
                                'ma20Slope5Pct':round(ma_slope,2),'closeLocation':round(close_position,2),
                                'upperWickRatio':round(upper_wick,2),'volumeRatio20':round(volume_ratio,2),
                                'aboveMA20':close>=avg_cl20,'closeVsMA20Pct':round(100*(close/avg_cl20-1),2)},
-              'eventAudit':'從形成日可得的歷史壓力與當期收盤辨識事件，不以已知下一天認定第一根；仍屬研究判斷。',
+              'eventAudit':'候選事件日期由現存結構尋找；頸線與突破以事件前一日資料重新驗證。不是完整歷史事件清單。',
               'priceBreakout':bool(cycle and cycle['daysSinceFirst']==0 and cycle['firstHistoricalBreakout']) and not risk_first,
               'breakoutStatus':stage,
              })

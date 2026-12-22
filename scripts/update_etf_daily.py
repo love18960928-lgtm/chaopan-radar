@@ -72,6 +72,9 @@ def parse_month(doc,code,expected_month=None):
         # Source values are *shares*, not exchange lots.
         rec={'date':day,'open':o,'high':h,'low':l,'close':c,'volumeShares':int(v)}
         if vals.get('delta') is not None:rec['changeAmount']=vals['delta']
+        if 'delta' in cols and str(row[cols['delta']]).strip().upper().startswith('X'):
+            rec.pop('changeAmount',None)
+            rec['changeReferenceStatus']='exDistributionUnverified'
         parsed.append(rec)
     if doc.get('data') and not parsed:raise ValueError('Official response had records, but no valid price rows')
     if expected_month is not None and any(r['date'][:7].replace('-','')!=expected_month for r in parsed):
@@ -136,7 +139,10 @@ def make_payload(codes,months,now,delay,fetch):
     rows=[];warnings=[]
     for code in codes:
         row,errors=build_one(code,months,now,delay,fetch)
-        if row:rows.append(row)
+        if row:
+            rows.append(row)
+            if row.get('changePct') is None:warnings.append(code+' 官方漲跌參考價未核對')
+            if row.get('dividends') is None:warnings.append(code+' 配息資料待核對')
         else:warnings.append(code+' 官方歷史K線未取得')
         if errors:warnings.append(code+' 部分月份無法取得，已保留有驗證的K線')
     if not rows:raise RuntimeError('沒有任何 ETF 取得官方日K，不發布空資料取代舊資料')

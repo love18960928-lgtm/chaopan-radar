@@ -24,6 +24,7 @@ from html import unescape
 from rules import build_snapshot
 from trader import trader_overlay,apply_sector_relative_strength
 from performance import calendar_diary
+from research_integrity_r385 import parse_twse_actions, annotate_actions, canonical_pool
 from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
 from breakout_certification import certify_universe
@@ -78,7 +79,7 @@ def make_bar(date,code,name,market,opn,high,low,close,shares,next_limit=None):
     limit=num(next_limit)
     if limit is not None and (not math.isfinite(limit) or limit<=0):limit=None
     return {'code':str(code).strip(),'name':str(name).strip(),'market':market,
-            'bar':[date,round(opn,3),round(high,3),round(low,3),round(close,3),round(shares/1000,2),limit]}
+            'bar':[date,round(opn,3),round(high,3),round(low,3),round(close,3),shares/1000,limit]}
 
 
 def historical_date_matches(payload, expected, table=None):
@@ -653,6 +654,27 @@ def run(days,delay,as_of=None,backfill_offset=0):
     universe=build_universe(allstocks,snapshot,snapshot['asOf'])
     # Populate EOD breakout certification fields before publishing universe.json.
     certify_universe(universe)
+    # TWT49U is one source only; never infer full coverage or an empty history.
+    if as_of is None and snapshot['asOf'] and snapshot['asOf']<=now.isoformat():
+        stamp=snapshot['asOf'].replace('-','')
+        try:
+            actions=parse_twse_actions(get_json(f'https://www.twse.com.tw/rwd/zh/exRight/TWT49U?startDate={stamp}&endDate={stamp}&response=json'),snapshot['asOf'])
+            universe['knownActionFeed']={'date':snapshot['asOf'],'status':'partial','records':len(actions)}
+            for code,a in actions.items():
+                st=allstocks.get('上市'+code)
+                if st is not None:
+                    st['knownCompanyActions']=[x for x in st.get('knownCompanyActions',[]) if x['date']!=a['date']]+[a]
+        except Exception as exc:
+            LOG.warning('Corporate action coverage unverified: %s',exc)
+            universe['knownActionFeed']={'status':'unverified'}
+    annotate_actions(universe['rows'],allstocks,snapshot['asOf'])
+    pool=canonical_pool(snapshot,universe['rows'])
+    for c in pool:
+        # Investment's original score scale is not the canonical structure scale.
+        if not c.get('investment'):
+            c['investment']=score_company(allstocks[c['market']+c['code']],{**c,'score':c.get('legacyDiagnosticScore')})
+        c.setdefault('institutional',None)
+    apply_sector_relative_strength(allstocks,pool,snapshot['asOf'])
     # The published universe is authoritative, not the pre-normalization shortlist.
     try:
         cal=json.loads((ROOT/'data'/'taiex-daily.json').read_bytes())
@@ -660,15 +682,23 @@ def run(days,delay,as_of=None,backfill_offset=0):
     except (OSError,ValueError,TypeError):
         cal={}
     snapshot['performance'],updated_signals=calendar_diary(
-        historical_signals,allstocks,universe['rows'],snapshot['asOf'],snapshot['generatedAt'],cal)
+        historical_signals,allstocks,pool,snapshot['asOf'],snapshot['generatedAt'],cal,version='r385-calendar-research')
     snapshot['rulesVersion']='eod-v3.0.3-continuation'
     snapshot['rankMethod']='V3.0.3: recent neckline plus historical price-range continuation, early breakout and pullback tracked separately; EOD only'
     snapshot['performanceCaveat']=snapshot['performance']['warning']
     snapshot['universeCount']=universe['coverage']
+    snapshot['coverageAudit']={}
+    for market in MARKET_MINIMUM:
+        day=snapshot['asOf']
+        prior=max((d for m,d in known if m==market and d<day),default=None)
+        previous=known.get((market,prior),set())
+        observed=known.get((market,day),set())
+        snapshot['coverageAudit'][market]={'previousDate':prior,'previousCount':len(previous),
+            'observedCount':len(observed),'missingFromPriorCodes':sorted(previous-observed),
+            'note':'前日有行情、當日缺少：可能停牌、下市或資料缺失，未確認原因'}
+    snapshot['scoreScope']='unifiedScore ranks canonical candidates; investment/trading/opportunity are distinct diagnostics, not comparable probabilities'
+
     snapshot['unifiedCandidatesCount']=sum(x.get('unifiedStage') not in ('一般觀察','資料不足') for x in universe['rows'])
-    snapshot['priorityTop60']=[{'code':x['code'],'market':x['market'],
-      'tradeScore':x.get('unifiedScore'),'status':x.get('unifiedStage')}
-      for x in sorted(universe['rows'],key=lambda x: (x.get('unifiedScore') if x.get('unifiedScore') is not None else -1), reverse=True)[:60]]
     # Safety: don't replace the public radar with partial market/insufficient history.
     # Keep raw observations for later recovery, but only write new public snapshot if healthy.
     if snapshot['mode']!='live':

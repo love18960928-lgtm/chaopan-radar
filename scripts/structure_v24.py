@@ -35,18 +35,18 @@ def unified_structure(bars):
         if x.get('formedToday'): continue
         index=next((j for j in range(n-2,-1,-1) if b[j][0]==x.get('date')),None)
         if index is None:continue
-        events.append({'price':float(x['price']),'date':x['date'],'index':index,
+        events.append({'price':float(x['price']),'date':x['date'],'index':index,'formedIndex':x.get('formedIndex',index),
             'weight':2.5+min(2.5,float(x.get('volumeLots',0))/max(avg20,1)),
             'source':'歷史大量K高點'})
-    localvol=[x[5] for x in b[-61:-1]]
-    high_quantile=sorted(localvol)[int(.75*(len(localvol)-1))] if localvol else 0
     for i in range(max(2,n-91),n-3):
         high=float(b[i][2]);prior=[b[j][2] for j in (i-2,i-1)];after=[b[j][2] for j in (i+1,i+2)]
         if high<max(prior) or high<=max(after):continue
         # A pivot requires notable turnover OR multiple touches of same high.
-        nearby=sum(abs(b[j][2]-high)<=high*.012 for j in range(max(0,i-22),min(n-1,i+23)) if j!=i)
+        localvol=sorted(x[5] for x in b[max(0,i-60):i])
+        high_quantile=localvol[int(.75*(len(localvol)-1))] if localvol else 0
+        nearby=sum(abs(b[j][2]-high)<=high*.012 for j in range(max(0,i-22),min(n-1,i+3)) if j!=i)
         if b[i][5]<high_quantile and nearby<2:continue
-        events.append({'price':high,'date':b[i][0],'index':i,'weight':1.5+min(2,nearby*.5),'source':'近期波段壓力'})
+        events.append({'price':high,'date':b[i][0],'index':i,'formedIndex':i+2,'weight':1.5+min(2,nearby*.5),'source':'近期波段壓力'})
     # Combine nearby levels, retaining the most strongly evidenced area.
     tol=max(curr*.012,median([x[2]-x[3] for x in b[-20:]])*.25)
     groups=[]
@@ -69,7 +69,7 @@ def unified_structure(bars):
                       'sourceCount':len(group),'zoneLow':round(min(x['price'] for x in group),3),
                       'zoneHigh':round(price,3),'source':price_anchor['source'],
                       'strength':round(max(x['weight'] for x in group)+.35*(len(group)-1),2),
-                      'recent':any(x['index']>=n-91 for x in group),'formedIndex':max(x['index'] for x in group)})
+                      'recent':any(x['index']>=n-91 for x in group),'formedIndex':max(x['formedIndex'] for x in group)})
     recent=[x for x in zones if x['recent'] and x['strength']>=2.4]
     # A recently crossed pressure level belongs to the breakout stage even
     # when price has moved above it. Otherwise select nearest overhead level.

@@ -13,6 +13,11 @@ def sample():
 class History(unittest.TestCase):
     def test_correct_rounded_overlap(self):
         r,s,d=sample();p=payload(r,s,d);self.assertEqual(len(p['bars']),300);self.assertEqual(p['bars'][-260:],r['bars']);self.assertEqual(p['volumeUnit'],'lots')
+    def test_r385_exact_decimal_lots(self):
+        r,s,d=sample();r['volumePrecision']='decimalLots';r['bars']=s['bars'][-260:];p=payload(r,s,d)
+        self.assertEqual(p['volumePrecision'],'decimalLots');self.assertEqual(p['bars'][-1][5],1000.4)
+        r['bars']=[b[:5]+[1000] for b in r['bars']]
+        with self.assertRaisesRegex(ValueError,'overlap'):payload(r,s,d)
     def test_no_extra(self):
         r,s,d=sample();s['bars']=s['bars'][-260:];self.assertIsNone(payload(r,s,d))
     def test_conflict(self):
