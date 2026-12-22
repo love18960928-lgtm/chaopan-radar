@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R381-20261221-eod */
+/* CHAOPAN_RADAR_BUILD: R384-20261222-eod */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -3551,7 +3551,8 @@ function r259MergeCash(r){
  for(const e of R259_00406A_CASH){if(e.exDate>day)continue;const x=events.get(e.exDate);if(x&&(x.amount!==e.amount||x.payDate!==e.payDate)){conflicts.add(e.exDate);continue;}if(!x)events.set(e.exDate,e);}
  const history=[...events.values()].sort((a,b)=>a.exDate.localeCompare(b.exDate));
  if(!history.length)return r;
- return {...r,distributionDetail:{...d,history,latest:history.at(-1),conflictDates:[...conflicts].sort()}};
+ const resolved=d.nextExPending&&events.has(d.nextExPending)&&!conflicts.has(d.nextExPending);
+ return {...r,distributionDetail:{...d,...(resolved?{nextExPending:null}:{}),history,latest:history.at(-1),conflictDates:[...conflicts].sort()}};
 }
 // Volume is independent of cash-price adjustments; session and same-day quote checks still apply.
 function r263EtfVolumeLots(shares){return Number.isFinite(shares)&&shares>=0?(shares/1000).toLocaleString('zh-TW',{maximumFractionDigits:3}):'—';}
@@ -4317,7 +4318,7 @@ function r251RefreshScenario(root,c,data,cost,qty,fees,plan){
 function r272Drawdown(bars){
 
  if(!Array.isArray(bars)||bars.length<21||!bars.every((b,i)=>Array.isArray(b)&&r211HoldingDate(b[0])&&(!i||b[0]>bars[i-1][0])&&b.slice(1,5).length===4&&b.slice(1,5).every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&b[2]>=Math.max(b[1],b[4])&&b[3]<=Math.min(b[1],b[4])))return [];
- const divergence=r276Divergence(bars),turns=r366TurnSignals(bars),turnTrack={bottom:null,top:null};
+ const flips=r384Reversals(bars),divergence=r276Divergence(bars),turns=r366TurnSignals(bars),turnTrack={bottom:null,top:null};
  const out=[];let active=false,low=null,foot=0,neck=null,reboundHigh=null,rebounding=false,confirmed=false,stable=0,recovery=0,peak=null,lowDate=null,confirmDate=null,confirmIndex=null,confirmLow=null;
  for(let i=20;i<bars.length;i++){
   const [date,o,h,l,c]=bars[i],p=bars[i-1],ma=n=>bars.slice(i-n+1,i+1).reduce((s,b)=>s+b[4],0)/n;
@@ -4358,11 +4359,43 @@ function r272Drawdown(bars){
   for(const side of ['bottom','top'])if(turnTrack[side])turnTrack[side]=r368TurnExtreme(turnTrack[side],date,h,l,c);
   for(const t of turns[i]){if(t.status==='candidate')turnTrack[t.side]=t;else if(turnTrack[t.side]?.origin===t.origin)turnTrack[t.side]=null;}
   const pendingTurns=Object.values(turnTrack).filter(t=>t&&t.i<i).map(t=>({...t,date,status:'pending',age:i-t.i}));
-  out.push({date,phase,event,turns:turns[i],pendingTurns,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,brokenReclaimed:brokenLow!==null&&c>=brokenLow,brokenAtLevel:brokenLow!==null&&c===brokenLow,confirmDate,confirmLow,followDays:confirmIndex===null?null:i-confirmIndex,dd,day,ma5:m5,ma10:m10,ma20:m20});
+  out.push({date,phase,event,reversal:flips[i],turns:turns[i],pendingTurns,divergence:divergence[i],foot:active?foot:0,low:active?low:null,lowDate:active?lowDate:null,neck:active?neck:null,brokenLow,brokenReclaimed:brokenLow!==null&&c>=brokenLow,brokenAtLevel:brokenLow!==null&&c===brokenLow,confirmDate,confirmLow,followDays:confirmIndex===null?null:i-confirmIndex,dd,day,ma5:m5,ma10:m10,ma20:m20});
  }
  return out;
 }
 // R366 review candidate: symmetric early turn probes; no retrospective signals.
+// Closed daily bars only. Freeze the pre-break reference and never backdate confirmation.
+function r384Reversals(bars){
+ const out=bars.map(()=>null);
+ let t=null;
+ for(let i=20;i<bars.length;i++){
+  const [date,,high,low,close]=bars[i];
+  const prior=Math.min(...bars.slice(i-20,i).map(b=>b[3]));
+  const ma5=bars.slice(i-4,i+1).reduce((sum,b)=>sum+b[4],0)/5;
+  if(t&&t.confirmed){
+   if(low<t.low||close<=t.level){out[i]={...t,date,status:'破底翻失效',close,ma5};t=low<prior?{start:i,origin:date,level:prior,low,lowDate:date,high,reclaimed:close>prior?date:null,confirmed:null}:null;continue}
+   if(i-t.start>=5)t=null;
+   else {out[i]={...t,date,status:'破底翻追蹤',close,ma5};continue}
+  }
+  if(!t&&low<prior)t={start:i,origin:date,level:prior,low,lowDate:date,high,reclaimed:null,confirmed:null};
+  if(!t)continue;
+  if(low<t.low)t={...t,low,lowDate:date,high,reclaimed:null};
+  const age=i-t.start;
+  if(close<=t.level)t.reclaimed=null;
+  else if(!t.reclaimed&&age<=2)t.reclaimed=date;
+  let status=t.reclaimed?'收復待確認':'破底待收復';
+  if(t.reclaimed&&close>t.high&&close>ma5){status='破底翻確認';t.confirmed=date}
+  else if((!t.reclaimed&&age>=2)||age>=4)status='破底翻未成立';
+  out[i]={...t,date,status,close,ma5};
+  if(status==='破底翻未成立')t=null;
+ }
+ return out;
+}
+function r384Text(t){
+ if(!t)return '';
+ return '｜'+t.status+'（研究）｜破底 '+t.origin+'／前20根低 '+r164Fmt(t.level)+'｜最低 '+t.lowDate+' '+r164Fmt(t.low)+'｜收復 '+(t.reclaimed||'未達')+'｜確認 '+(t.confirmed||'未達')+'｜本根收 '+r164Fmt(t.close)+'／最低K高 '+r164Fmt(t.high)+'／MA5 '+r164Fmt(t.ma5);
+}
+
 function r366TurnSignals(bars){
  const out=bars.map(()=>[]),track={bottom:null,top:null};
  for(let i=20;i<bars.length;i++){
@@ -4437,7 +4470,7 @@ function r272IndexSignals(raw,date){
  if(first<0||days.some((d,i)=>sessions[first+i]!==d))return [];
  return a.length>=21?r272Drawdown(a):[];
 }
-function r272SignalText(s){return s?`${s.brokenReclaimed?(s.brokenAtLevel?'盤中破前腳／收盤等於原腳價（尚未站上）':'盤中破前腳／收盤站回（原腳需重核）'):s.phase}${s.low!==null?'｜本波最低 '+r164Fmt(s.low)+'（'+s.lowDate+'）':''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}${[...(s.turns||[]),...(s.pendingTurns||[])].length?'｜'+[...(s.turns||[]),...(s.pendingTurns||[])].map(r366TurnText).join('；'):''}`:'跌勢警訊待核對';}
+function r272SignalText(s){return s?`${s.brokenReclaimed?(s.brokenAtLevel?'盤中破前腳／收盤等於原腳價（尚未站上）':'盤中破前腳／收盤站回（原腳需重核）'):s.phase}${r384Text(s.reversal)}${s.low!==null?'｜本波最低 '+r164Fmt(s.low)+'（'+s.lowDate+'）':''}${s.brokenLow!==null?'｜原腳 '+r164Fmt(s.brokenLow):''}${[...(s.turns||[]),...(s.pendingTurns||[])].length?'｜'+[...(s.turns||[]),...(s.pendingTurns||[])].map(r366TurnText).join('；'):''}`:'跌勢警訊待核對';}
 // R277: completed, calendar-verified period context; research only.
 function r277IndexPeriods(raw,date,sessions){
  const a=raw.filter(b=>b[0]<=date);
@@ -4590,7 +4623,7 @@ function r307Markers(raw,date,verified=false,allowTurns=true){
  if(!signals.length)return out;
  const start=raw.findIndex(b=>b[0]===signals[0].date);const recent=raw.slice(Math.max(0,start-20));
  const tech=r200Series(recent,date,recent.at(-1)?.[4]);
- for(const q of signals){for(const t of allowTurns?(q.turns||[]):[])if(['candidate','confirmed','failed'].includes(t.status))add(q.date,r366TurnLabel(t),t.status==='candidate'?'#a68119':t.side==='bottom'?(t.status==='confirmed'?'#c74252':'#16876d'):(t.status==='confirmed'?'#16876d':'#c74252'));const m=r305Marker(q);if(m)add(q.date,m,['失','弱'].includes(m)?'#16876d':m==='⑤'||m==='破低收回'||m==='破低等價'?'#a68119':['⑦','測'].includes(m)?'#b56b20':m.startsWith('F')||m==='④'?'#a68119':m==='②'?'#16876d':'#c74252');
+ for(const q of signals){if(allowTurns&&q.reversal?.status==='破底翻確認')add(q.date,'破底翻','#c74252');for(const t of allowTurns?(q.turns||[]):[])if(['candidate','confirmed','failed'].includes(t.status))add(q.date,r366TurnLabel(t),t.status==='candidate'?'#a68119':t.side==='bottom'?(t.status==='confirmed'?'#c74252':'#16876d'):(t.status==='confirmed'?'#16876d':'#c74252'));const m=r305Marker(q);if(m)add(q.date,m,['失','弱'].includes(m)?'#16876d':m==='⑤'||m==='破低收回'||m==='破低等價'?'#a68119':['⑦','測'].includes(m)?'#b56b20':m.startsWith('F')||m==='④'?'#a68119':m==='②'?'#16876d':'#c74252');
  for(const [side,col] of [['bull','#c74252'],['bear','#16876d']])for(const k of q.divergence?.[side]||[])add(q.date,({KD:'K',MACD:'M',RSI:'R'})[k]+'背',col);}
  if(tech)for(let i=35;i<tech.length;i++){const a=tech[i-1],b=tech[i];for(const [label,x,y] of [['K',a.k-a.d,b.k-b.d],['M',a.dif-a.dea,b.dif-b.dea]]){const t=r200CrossState(x,y);if(t==='黃金交叉'||t==='死亡交叉')add(recent[i][0],label+(t==='黃金交叉'?'黃':'死'),t==='黃金交叉'?'#c74252':'#16876d');}}
  return out;
@@ -6133,7 +6166,10 @@ function filtered(){
 function renderList(){return r185Scoped(()=>renderListR185())}
 function renderListR185(){
  const list=$('#candidateList'),more=$('#showMore');if(!list)return;
- if(globalThis.ChaopanPortfolioR140)ChaopanPortfolioR140.mount({visible:state.tab==='star',container:document.querySelector('.content-area'),asOf:state.payload?.asOf||'',rows:state.universe?.rows||[],onOpen:(id)=>showDetails(id)});
+ if(globalThis.ChaopanPortfolioR140)ChaopanPortfolioR140.mount({visible:state.tab==='star',container:document.querySelector('.content-area'),asOf:state.payload?.asOf||'',rows:[...(state.universe?.rows||[]),...(r177EtfDirectory?.rows||[]).map(r=>({...r,date:r177EtfDate(r),assetType:'ETF',bars:r.bars.slice(-1)}))],onOpen:(id)=>showDetails(id)});
+ if(state.tab==='star'&&!r177EtfDirectory&&!r177EtfLoading&&!r177EtfError&&state.mode==='live'){
+  r177LoadEtfs().then(()=>{if(r177EtfDirectory&&state.tab==='star'&&!document.querySelector('#chaopanPortfolioR40 details[open]'))renderList()});
+ }
  const cards=filtered(),search=state.query.trim()||state.tab==='star';
  const summary=$('#rankSummary');if(summary)summary.textContent=search?
   `這是全市場查詢，結果 ${cards.length} 檔；不等於自動合格買點。`:
@@ -8140,7 +8176,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R381-20261221-eod';
+ const BUILD_ID='R384-20261222-eod';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
