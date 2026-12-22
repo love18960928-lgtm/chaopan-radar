@@ -28,7 +28,7 @@ FIELDS = {'date':'日期','volume':'成交股數','open':'開盤價','high':'最
 
 
 def num(value):
-    v=str(value or '').strip().replace(' ', '').replace('＋','+').replace('－','-')
+    v=str('' if value is None else value).strip().replace(' ', '').replace('＋','+').replace('－','-')
     if not NUM.fullmatch(v):return None
     return float(v.replace(',',''))
 
@@ -121,7 +121,7 @@ def build_one(code,months,now,delay=0.7,fetch=get_json,offset=0):
     bars=[by_day[d] for d in sorted(by_day)]
     if not bars:return None,fail
     latest=bars[-1];change=latest.get('changeAmount')
-    if change is None and len(bars)>=2:change=round(latest['close']-bars[-2]['close'],6)
+    # An absent delta or X marker cannot establish the ex-distribution reference price.
     previous=latest['close']-change if change is not None else None
     pct=100*change/previous if previous and previous>0 else None
     return {'code':code,'name':matched_name or code,'market':'上市','assetType':'ETF','source':SOURCE,

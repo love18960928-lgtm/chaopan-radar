@@ -165,6 +165,166 @@ def twse_bfi(payload,target):
             'trust':round(v['trust']/1e8,3),'dealer':round((v['dealerSelf']+v['dealerHedge'])/1e8,3),
             'dealerSelf':round(v['dealerSelf']/1e8,3),'dealerHedge':round(v['dealerHedge']/1e8,3),'source':'TWSE BFI82U'}
 
+
+# Optional TAIFEX reports for a verified session. Do not inherit a date from the request.
+class _FuturesHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tables, self.parts, self.stack = [], [], []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script','style','noscript'):
+            self.skip += 1
+        if self.skip: return
+        if tag=='table':
+            self.stack.append([])
+        elif self.stack and tag=='tr':
+            self.stack[-1].append([])
+        elif self.stack and self.stack[-1] and tag in ('td','th'):
+            info=dict(attrs)
+            self.stack[-1][-1].append(['', info.get('colspan','1'), info.get('rowspan','1')])
+
+    def handle_data(self, data):
+        if self.skip:return
+        text=re.sub(r'\s+', '', data)
+        if not text:return
+        self.parts.append(text)
+        if self.stack and self.stack[-1] and self.stack[-1][-1]:
+            self.stack[-1][-1][-1][0]+=text
+
+    def handle_endtag(self, tag):
+        if tag in ('script','style','noscript'):
+            self.skip=max(0,self.skip-1)
+        if not self.skip and tag=='table' and self.stack:
+            self.tables.append(self.stack.pop())
+
+
+def _taifex_page(text, target):
+    if not isinstance(text,str) or not 80<len(text)<=3000000 or date_iso(target)!=target:return None
+    page=_FuturesHTML()
+    page.feed(text)
+    page.close()
+    if page.stack:return None
+    plain=''.join(page.parts)
+    dates=re.findall(r'日期[：:]?(\d{4}/\d{1,2}/\d{1,2})',plain)
+    if not dates or any(date_iso(d)!=target for d in dates):return None
+    return plain,page.tables
+
+
+def _signed_figure(value):
+    """Read a signed value without changing a down triangle and minus sign into a plus."""
+    s=value.strip().replace('−','-').replace('－','-').replace('＋','+')
+    direction=s[:1] if s[:1] in ('▲','▼') else ''
+    if direction:s=s[1:]
+    if not re.fullmatch(r'[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?',s):return None
+    if (direction=='▲' and s.startswith('-')) or (direction=='▼' and s.startswith('+')):return None
+    x=number(s)
+    if x is None:return None
+    return -abs(x) if direction=='▼' else x
+
+
+def taifex_tx_report(text,target):
+    doc=_taifex_page(text,target)
+    if not doc:return None
+    plain,tables=doc
+    dates=re.findall(r'(\d{4}/\d{1,2}/\d{1,2})08:45[~～]13:45一般交易時段行情表',plain)
+    if len(dates)!=1 or date_iso(dates[0])!=target or '盤後交易時段行情表' in plain:return None
+    titles=['契約','到期月份(週別)','開盤價','最高價','最低價','最後成交價','漲跌價','漲跌%']
+    matched=[t for t in tables if t and [c[0] for c in t[0][:8]]==titles]
+    if len(matched)!=1:return None
+    table=matched[0]
+    fields=[c[0].lstrip('*') for c in table[0]]
+    if fields.count('一般交易時段成交量')!=1 or fields.count('結算價')!=1:return None
+    near={}
+    for row in table[1:]:
+        if len(row)<2 or row[0][0]!='TX':continue
+        contract=row[1][0]
+        if not re.fullmatch(r'\d{4}(?:0[1-9]|1[012])',contract):continue
+        if contract<target[:7].replace('-',''):continue
+        if contract in near or len(row)!=len(fields):return None
+        near[contract]=[x[0] for x in row]
+    if not near:return None
+    month=min(near)
+    values=near[month]
+    o,h,l,c,chg=map(_signed_figure,values[2:7])
+    pct=_signed_figure(values[7].removesuffix('%'))
+    lots=_signed_figure(values[fields.index('一般交易時段成交量')])
+    if None in (o,h,l,c,chg,pct,lots) or not 0<l<=min(o,c)<=max(o,c)<=h:return None
+    if lots<=0 or not lots.is_integer() or c-chg<=0 or not values[7].endswith('%'):return None
+    if abs(chg*100/(c-chg)-pct)>.011:return None
+    return {'date':target,'close':c,'change':chg,'pct':pct,'contract':month,'session':'日盤',
+            'source':'TAIFEX futDailyMarketExcel TX'}
+
+
+def taifex_oi_report(text,target):
+    doc=_taifex_page(text,target)
+    if not doc:return None
+    plain,tables=doc
+    if '三大法人-區分各期貨契約' not in plain:return None
+    hdr=[['','交易口數與契約金額','未平倉餘額'],
+         ['多方','空方','多空淨額']*2,
+         ['序號','商品名稱','身份別']+['口數','契約金額']*6]
+    matched=[t for t in tables if [[x[0] for x in row] for row in t[:3]]==hdr]
+    if len(matched)!=1:return None
+    t=matched[0]
+    if [v[1] for v in t[0]]!=['3','6','6'] or any(v[1]!='2' for v in t[1]):return None
+    starts=[i for i,row in enumerate(t) if len(row)>=2 and row[1][0] in ('臺股期貨','台股期貨','TX')]
+    if len(starts)!=1:return None
+    start=starts[0]
+    group=t[start:start+3]
+    if [len(row) for row in group]!=[15,13,13] or any(c[2]!='3' for c in group[0][:2]):return None
+    rows=[[v[0] for v in row[-13:]] for row in group]
+    if rows[0][0]!='自營商' or rows[1][0]!='投信' or rows[2][0] not in ('外資','外資及陸資','外資及陸資法人'):return None
+    # Use only the three "口數" columns under 未平倉餘額, never the amount or traded lots.
+    amounts=[_signed_figure(rows[2][k]) for k in (7,9,11)]
+    if any(a is None or not a.is_integer() for a in amounts):return None
+    long,short,net=map(int,amounts)
+    if min(long,short)<0 or net!=long-short:return None
+    return {'date':target,'contract':'臺股期貨 TX','trader':rows[2][0],
+            'longLots':long,'shortLots':short,'netLots':net,'unit':'口',
+            'source':'TAIFEX futContractsDateExcel'}
+
+
+def _official_html(url):
+    req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'text/html'})
+    with urllib.request.urlopen(req,timeout=12) as res:
+        if res.status!=200 or urllib.parse.urlparse(res.geturl()).hostname!='www.taifex.com.tw':
+            raise ValueError('unexpected TAIFEX response')
+        raw=res.read(3000001)
+    if len(raw)>3000000:raise ValueError('report too large')
+    for charset in ('utf-8-sig','cp950'):
+        try:return raw.decode(charset)
+        except UnicodeDecodeError:pass
+    raise ValueError('unrecognized TAIFEX encoding')
+
+
+def supplement_futures(out, loader=_official_html):
+    """Isolate the two official fallbacks so either may succeed independently."""
+    target=out['asOf']
+    for key,group,name,url,parser in [
+        ('tx','indices','taifex','https://www.taifex.com.tw/cht/3/futDailyMarketExcel?commodity_id=TX',taifex_tx_report),
+        ('taifex_foreign_tx','derivatives','foreignTxOI','https://www.taifex.com.tw/cht/3/futContractsDateExcel',taifex_oi_report),
+    ]:
+        prior=(out.get(group) or {}).get(name)
+        if isinstance(prior,dict) and prior.get('date')==target:continue
+        sources=out.setdefault('sources',{})
+        try:
+            row=parser(loader(url),target)
+            if not row or row['date']!=target:
+                sources[key+'_fallback']={'status':'invalid','detail':'報表日期、欄位或數值未通過核對'}
+                continue
+            sources[key+'_primary']=sources.get(key,{'status':'not_checked'})
+            sources[key+'_fallback']={'status':'ok','detail':row['source']}
+            sources[key]={'status':'ok','detail':row['source']}
+            out.setdefault(group,{})[name]=row
+            out.setdefault('coverage',{})[key]=True
+        except Exception as ex:
+            sources[key+'_fallback']={'status':'error','detail':type(ex).__name__}
+            LOG.warning('TAIFEX fallback pending for %s: %s',key,type(ex).__name__)
+
+
+
 def taifex_tx(payload,target):
     """Report only when fields positively identify daytime TX near-month close."""
     if not isinstance(payload,list):return None
@@ -180,11 +340,19 @@ def taifex_tx(payload,target):
         session=get('交易時段','TradingSession','Session')
         contract=get('到期月份(週別)','到期月份','ContractMonth(Week)','ContractMonth')
         if date!=target or product not in ('TX','臺股期貨','台股期貨') or session not in ('一般','一般交易時段','日盤','Regular','0') or not re.match(r'^\d{6}$',contract):continue
+        if not 1<=int(contract[4:])<=12 or contract<target[:7].replace('-',''):continue
         close=number(get('Last','收盤價','最後成交價','ClosingPrice','Close'))
-        change=number(get('漲跌價','漲跌','Change'))
-        if close is None or change is None or close-change<=0:continue
-        candidates.append((contract,{'date':target,'close':close,'change':change,'pct':round(change/(close-change)*100,2),'contract':contract,'session':'日盤','source':'TAIFEX DailyMarketReportFut'}))
-    return min(candidates,key=lambda x:x[0])[1] if candidates else None
+        change=_signed_figure(get('漲跌價','漲跌','Change'))
+        # Select the nearest dated contract before checking its quote.
+        candidates.append((contract,close,change))
+    if not candidates:return None
+    near=min(x[0] for x in candidates)
+    values=[x for x in candidates if x[0]==near]
+    if len(values)!=1:return None
+    contract,close,change=values[0]
+    if close is None or close<=0 or change is None or close-change<=0:return None
+    return {'date':target,'close':close,'change':change,'pct':round(change/(close-change)*100,2),
+            'contract':contract,'session':'日盤','source':'TAIFEX DailyMarketReportFut'}
 
 def twse_margin(payload,target):
     """TWSE MI_MARGN day-identified, 4-digit common shares only.
@@ -502,6 +670,7 @@ def build(target, fetch=fetch_json, fetch_text=fetch_csv_text, text_fetch=None):
                 if key=='taifex_foreign_tx' and record:out.setdefault('derivatives',{})['foreignTxOI']=record
             except Exception as ex:
                 LOG.warning('%s skipped: %s',key,str(ex)[:150]);out['sources'][key]={'status':'error'};out['coverage'][key]=False
+        supplement_futures(out)
     # Official TPEx margin fallback. It remains an optional, independently gated
     # source; never let a layout change corrupt the market panel or the base EOD.
     if fetch is fetch_json:

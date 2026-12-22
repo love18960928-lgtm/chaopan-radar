@@ -85,6 +85,15 @@ def col(fields, name):
 def parse_t86(payload, day):
     if payload.get('stat') != 'OK':
         raise ValueError(f"T86 response not OK: {payload.get('stat')!r}")
+    import re
+    stamp=str(payload.get('date') or '').strip()
+    if stamp not in (day,day.replace('-',''),day.replace('-','/')):
+        raise T86Unavailable('T86 missing or mismatched trading date')
+    title=re.search(r'(\d{3,4})年(\d{1,2})月(\d{1,2})日',str(payload.get('title','')).replace(' ',''))
+    if title:
+        y,m,d=map(int,title.groups())
+        if f'{y+1911 if y<1911 else y:04d}-{m:02d}-{d:02d}'!=day:
+            raise T86Unavailable('T86 inconsistent title')
     fields = payload.get('fields') or []
     rows = payload.get('data') or []
     if not rows:
@@ -99,19 +108,20 @@ def parse_t86(payload, day):
         if len(row) < len(fields):
             continue
         code = str(row[code_idx]).strip()
-        if not code or code in out:
+        if not re.fullmatch('[0-9]{4}',code) or code.startswith('00'):
             continue
         try:
             vals = [int(str(row[i]).replace(',', '').strip()) for i in idx]
         except (ValueError, TypeError):
             continue
+        if code in out:raise T86Unavailable('T86 duplicate listed code')
         out[code] = {
             'date': day, 'foreignNetShares': vals[0], 'trustNetShares': vals[1],
             'dealerNetShares': vals[2], 'totalNetShares': sum(vals),
             'source': 'TWSE T86 official EOD', 'sourceUrl': 'https://www.twse.com.tw/rwd/zh/fund/T86',
         }
     if len(out) < 500:
-        raise ValueError(f'T86 too few valid securities: {len(out)}')
+        raise T86Unavailable(f'T86 too few valid securities: {len(out)}')
     return out
 
 
@@ -135,7 +145,7 @@ def run(path, fetcher=None):
     day = str(obj.get('asOf', ''))
     dt.date.fromisoformat(day)
     url = 'https://www.twse.com.tw/rwd/zh/fund/T86?' + urllib.parse.urlencode({
-        'date': day.replace('-', ''), 'selectType': 'ALL', 'response': 'json'
+        'date': day.replace('-', ''), 'selectType': 'ALLBUT0999', 'response': 'json'
     })
     payload = fetch_t86(url) if fetcher is None else fetcher(url)
     official = parse_t86(payload, day)

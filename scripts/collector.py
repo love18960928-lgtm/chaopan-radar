@@ -23,7 +23,7 @@ from pathlib import Path
 from html import unescape
 from rules import build_snapshot
 from trader import trader_overlay,apply_sector_relative_strength
-from performance import update_diary
+from performance import calendar_diary
 from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
 from breakout_certification import certify_universe
@@ -365,7 +365,18 @@ def financial_fields(kind,row):
     return None
 
 
+def financial_date_ok(fields, cutoff):
+    for key in ('epsStatementDate','valuationDate'):
+        if fields.get(key):
+            try:
+                if dt.date.fromisoformat(str(fields[key]))>dt.date.fromisoformat(cutoff):return False
+            except (ValueError,TypeError):return False
+    return True
+
+
 def enrich_financials(allstocks):
+    cutoff=max((s['bars'][-1][0] for s in allstocks.values() if s.get('bars')),default='')
+
     # Update only valid official data; preserve previous fields after transient failures.
     fetched={}
     for market,kind,url,format_type in FIN_SOURCES:
@@ -379,7 +390,7 @@ def enrich_financials(allstocks):
                 stock=allstocks.get(market+code)
                 if not stock:continue
                 fields=financial_fields(kind,row)
-                if not fields:continue
+                if not fields or not financial_date_ok(fields,cutoff):continue
                 previous=stock.setdefault('fundamentals',{})
                 anchor='revenuePeriod' if kind=='revenue' else 'epsPeriod' if kind=='income' else 'valuationDate'
                 # Prevent latest-request ordering or stale official response from overwriting newer values.
@@ -562,16 +573,21 @@ def run(days,delay,as_of=None,backfill_offset=0):
     for s in allstocks.values():
         for row in s.get('bars',[]):
             known.setdefault((s['market'],row[0]),set()).add(s['code'])
+    latest_stored=max((d for m,d in known if d<=now.isoformat()),default=None)
     modified=0
     for date in dates:
         if date.weekday()>=5:continue
         stamp=date.isoformat()
-        needed=markets_needing_refresh(known,stamp)
+        # Recheck the latest stored session even when it passed the minimum floor.
+        needed=list(MARKET_MINIMUM) if stamp==latest_stored else markets_needing_refresh(known,stamp)
         if not needed:continue
         fetched={}
         for market in needed:
             threshold=market_refresh_threshold(known,stamp,market)
             data=fetch_market(stamp,market,allow_latest=(date==now or date==now-dt.timedelta(days=1)),min_count=threshold)
+            if data and not known.get((market,stamp),set()).issubset(data):
+                LOG.warning('%s %s retry missing existing codes, retain prior batch',stamp,market)
+                continue
             if len(data)<threshold:
                 LOG.warning('%s %s ignored incomplete payload (%s records; required %s).',stamp,market,len(data),threshold)
             else:
@@ -638,12 +654,16 @@ def run(days,delay,as_of=None,backfill_offset=0):
     # Populate EOD breakout certification fields before publishing universe.json.
     certify_universe(universe)
     # The published universe is authoritative, not the pre-normalization shortlist.
-    snapshot['performance'],updated_signals=update_diary(
-        historical_signals,allstocks,universe['rows'],snapshot['asOf'],
-        signal_rules_version='canonical-structure-v25')
+    try:
+        cal=json.loads((ROOT/'data'/'taiex-daily.json').read_bytes())
+        if not isinstance(cal,dict) or any(not isinstance(b,list) or not b or not isinstance(b[0],str) for b in cal.get('bars',[])):cal={}
+    except (OSError,ValueError,TypeError):
+        cal={}
+    snapshot['performance'],updated_signals=calendar_diary(
+        historical_signals,allstocks,universe['rows'],snapshot['asOf'],snapshot['generatedAt'],cal)
     snapshot['rulesVersion']='eod-v3.0.3-continuation'
     snapshot['rankMethod']='V3.0.3: recent neckline plus historical price-range continuation, early breakout and pullback tracked separately; EOD only'
-    snapshot['performanceCaveat']='舊版訊號保留歷史，績效統計僅涵蓋新版統一結構的實際盤後新訊號；樣本外效果與成交可行性仍待認證'
+    snapshot['performanceCaveat']=snapshot['performance']['warning']
     snapshot['universeCount']=universe['coverage']
     snapshot['unifiedCandidatesCount']=sum(x.get('unifiedStage') not in ('一般觀察','資料不足') for x in universe['rows'])
     snapshot['priorityTop60']=[{'code':x['code'],'market':x['market'],

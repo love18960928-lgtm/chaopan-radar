@@ -59,3 +59,78 @@ def update_diary(existing_events, allstocks, candidates, date, signal_rules_vers
         summary[f'netAvgReturn{horizon}']=round(sum(net)/len(net),2) if len(net)>=30 else None
     summary['warning']='同版規則前瞻追蹤，舊版事件不混入新版勝率；樣本不足30不顯示統計。尚未處理除權息、滑價差異、下市偏差與實際成交限制。'
     return summary,events
+
+def calendar_diary(existing, stocks, rows, day, generated, calendar):
+    """Separate research series. Generation time cannot establish public delivery."""
+    import datetime as dt
+    from collections import Counter
+    version='r383-calendar-research'
+    now=dt.datetime.fromisoformat(generated)
+    local=now.astimezone(dt.timezone(dt.timedelta(hours=8)))
+    dates=[b[0] for b in calendar.get('bars',[])]
+    valid=(calendar.get('schema')=='chaopan-taiex-daily-v1' and calendar.get('missingMonths')==[]
+           and dates and dates==sorted(set(dates)) and dates[-1]==calendar.get('asOf') and day in dates)
+    events=[dict(e) for e in existing]
+    cohort=[e for e in events if e.get('signalRulesVersion')==version]
+    timely=local.date().isoformat()==day and local.hour>=14
+    if timely and not any(e['date']==day for e in cohort):
+        seen=set()
+        for r in rows:
+            key=(r['market'],r['code'])
+            if key in seen or r.get('date')!=day or not r.get('priceConfirmed'):continue
+            seen.add(key)
+            e=dict(date=day,market=key[0],code=key[1],name=r.get('name'),signalClose=r['close'],
+                   signalRulesVersion=version,generatedAt=generated,publishedAt=None,
+                   neck=r.get('neck'),onePriceLimit=r.get('onePriceLimit',False))
+            events.append(e)
+            cohort.append(e)
+    index={d:i for i,d in enumerate(dates)} if valid else {}
+    lookup={}
+    summary=dict(recorded=len(events),cohortRecorded=len(cohort),legacyRecorded=len(events)-len(cohort),
+                 evaluatedRulesVersion=version,calendarReady=bool(valid),researchOnly=True,
+                 method='全市場確認訊號，依加權交易日計算，隔日開盤假設成交，扣除 0.785%。',
+                 warning='未驗證實際發布時間、除權息與成交。不可視為自動名單或投資組合績效。')
+    for e in cohort:
+        key=e['market']+e['code']
+        if key not in lookup:
+            lookup[key]={b[0]:b for b in stocks.get(key,{}).get('bars',[]) if b[0]<=day}
+        bars=lookup[key]
+        i=index.get(e['date'])
+        # Preserve completed measurements after the rolling OHLC window expires.
+        if e.get('status20') and (not valid or e['date'] not in bars or i is None):
+            e['recheckDeferred']=True
+            continue
+        e.pop('recheckDeferred',None)
+        e.update(nextOpen=None,fillableModel=False,maxDrawdown10Pct=None)
+        for h in (5,10,20):
+            field='status'+str(h)
+            gross=f'return{h}Pct'
+            net=f'netReturn{h}Pct'
+            e[gross]=e[net]=None
+            if i is None or e['date'] not in bars:
+                e[field]='calendarOrSignalMissing'
+                continue
+            window=dates[i+1:min(i+h+1,index[day]+1)]
+            first=bars.get(window[0]) if window else None
+            if not window:e[field]='pending';continue
+            if not first or not first[5] or first[1]<=0:e[field]='noEntry';continue
+            e['nextOpen']=first[1]
+            if first[2]==first[3]:e[field]='locked';continue
+            e['fillableModel']=True
+            if len(window)<h:e[field]='pending';continue
+            if any(d not in bars or not bars[d][5] or bars[d][4]<=0 for d in window):
+                e[field]='missingSession'
+                continue
+            e[field]='evaluated'
+            e[gross]=round(100*(bars[window[-1]][4]/first[1]-1),2)
+            e[net]=round(e[gross]-MODEL_ROUNDTRIP_COST_PCT,2)
+            if h==10:e['maxDrawdown10Pct']=round(min(0,100*(min(bars[d][3] for d in window)/first[1]-1)),2)
+    summary['notYetEvaluable']=sum(e['nextOpen'] is None for e in cohort)
+    for h in (5,10,20):
+        summary[f'outcomes{h}']=dict(Counter(e[f'status{h}'] for e in cohort))
+        for col,win,avg in [('return','winRate','avgReturn'),('netReturn','netWinRate','netAvgReturn')]:
+            v=[e[f'{col}{h}Pct'] for e in cohort if e[f'status{h}']=='evaluated']
+            summary[f'sample{h}']=len(v)
+            summary[win+str(h)]=round(100*sum(x>0 for x in v)/len(v),1) if len(v)>=30 else None
+            summary[avg+str(h)]=round(sum(v)/len(v),2) if len(v)>=30 else None
+    return summary,events
