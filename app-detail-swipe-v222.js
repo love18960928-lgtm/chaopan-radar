@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R384-20261222-eod */
+/* CHAOPAN_RADAR_BUILD: R385-20261222-eod */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -5145,7 +5145,7 @@ function r271HistoryPath(c){
 function r271ValidateHistory(c,p){
  const a=c?.bars,b=p?.bars;
  if(!r271HistoryPath(c)||p?.schema!=='chaopan-stock-history-r271'||p.market!==c.market||p.code!==c.code||p.asOf!==c.date||p.volumeUnit!=='lots'||p.priceBasis!=='raw'||!Array.isArray(a)||!a.length||!Array.isArray(b)||b.length<=a.length||b.length>1200)return null;
- const good=(v,i,list)=>Array.isArray(v)&&v.length>=6&&r211HoldingDate(v[0])&&v[0]<=c.date&&(!i||v[0]>list[i-1][0])&&v.slice(1,6).every(x=>typeof x==='number'&&Number.isFinite(x))&&r129ValidCandle(v)&&Number.isSafeInteger(v[5]);
+ const good=(v,i,list)=>Array.isArray(v)&&v.length>=6&&r211HoldingDate(v[0])&&v[0]<=c.date&&(!i||v[0]>list[i-1][0])&&v.slice(1,6).every(x=>typeof x==='number'&&Number.isFinite(x))&&r129ValidCandle(v)&&(p.volumePrecision==='decimalLots'?v[5]>=0&&Number.isSafeInteger(Math.round(v[5]*1000))&&Math.abs(v[5]*1000-Math.round(v[5]*1000))<1e-5:Number.isSafeInteger(v[5]));
  if(!a.every(good)||!b.every(good)||b.at(-1)[0]!==c.date||b.at(-1)[4]!==Number(c.close))return null;
  if(!a.every((v,i)=>v.slice(0,6).every((x,k)=>x===b[b.length-a.length+i][k])))return null;
  return b.map(v=>v.slice(0,6));
@@ -8176,7 +8176,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R384-20261222-eod';
+ const BUILD_ID='R385-20261222-eod';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
