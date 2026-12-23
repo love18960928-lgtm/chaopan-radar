@@ -1120,7 +1120,10 @@
         "nav": 6.19,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionDateStatus": "pastPendingUnverified",
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "0050",
@@ -2774,7 +2777,8 @@
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
       },
-      "distributionDetail": null
+      "distributionDetail": null,
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "0056",
@@ -4709,7 +4713,9 @@
         "nav": 45.08,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "006208",
@@ -6644,7 +6650,9 @@
         "nav": 203.67,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "00878",
@@ -8315,7 +8323,9 @@
         "nav": 27.88,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "00919",
@@ -9969,7 +9979,8 @@
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
       },
-      "distributionDetail": null
+      "distributionDetail": null,
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "00929",
@@ -11646,7 +11657,9 @@
         "nav": 23.34,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "00940",
@@ -13323,7 +13336,9 @@
         "nav": 11.5,
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
-      }
+      },
+      "distributionFreshness": "historicOnly",
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
     {
       "code": "00981A",
@@ -14977,8 +14992,57 @@
         "source": "SITCA open data 11109/160547",
         "currency": "TWD"
       },
-      "distributionDetail": null
+      "distributionDetail": null,
+      "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     }
   ],
-  "warnings": []
+  "warnings": [
+    "00406A 配息完整性尚未驗證（dividends 缺資料）",
+    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-22；不得當未來配息",
+    "00406A 最近已知配息僅為歷史事件；新配息尚未核對",
+    "0050 配息完整性尚未驗證（dividends 缺資料）",
+    "0050 配息歷史未取得；不得宣稱已完整還原",
+    "0056 配息完整性尚未驗證（dividends 缺資料）",
+    "0056 最近已知配息僅為歷史事件；新配息尚未核對",
+    "006208 配息完整性尚未驗證（dividends 缺資料）",
+    "006208 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00878 配息完整性尚未驗證（dividends 缺資料）",
+    "00878 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00919 配息完整性尚未驗證（dividends 缺資料）",
+    "00919 配息歷史未取得；不得宣稱已完整還原",
+    "00929 配息完整性尚未驗證（dividends 缺資料）",
+    "00929 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00940 配息完整性尚未驗證（dividends 缺資料）",
+    "00940 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00981A 配息完整性尚未驗證（dividends 缺資料）",
+    "00981A 配息歷史未取得；不得宣稱已完整還原"
+  ],
+  "r387Warnings": [
+    "00406A 配息完整性尚未驗證（dividends 缺資料）",
+    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-22；不得當未來配息",
+    "00406A 最近已知配息僅為歷史事件；新配息尚未核對",
+    "0050 配息完整性尚未驗證（dividends 缺資料）",
+    "0050 配息歷史未取得；不得宣稱已完整還原",
+    "0056 配息完整性尚未驗證（dividends 缺資料）",
+    "0056 最近已知配息僅為歷史事件；新配息尚未核對",
+    "006208 配息完整性尚未驗證（dividends 缺資料）",
+    "006208 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00878 配息完整性尚未驗證（dividends 缺資料）",
+    "00878 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00919 配息完整性尚未驗證（dividends 缺資料）",
+    "00919 配息歷史未取得；不得宣稱已完整還原",
+    "00929 配息完整性尚未驗證（dividends 缺資料）",
+    "00929 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00940 配息完整性尚未驗證（dividends 缺資料）",
+    "00940 最近已知配息僅為歷史事件；新配息尚未核對",
+    "00981A 配息完整性尚未驗證（dividends 缺資料）",
+    "00981A 配息歷史未取得；不得宣稱已完整還原"
+  ],
+  "distributionVerification": {
+    "asOf": "2026-12-22",
+    "status": "partial",
+    "missingFullHistory": true,
+    "missingSecuritiesMaster": true,
+    "warningCount": 19
+  }
 }
