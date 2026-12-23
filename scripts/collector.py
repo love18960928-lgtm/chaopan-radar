@@ -25,6 +25,7 @@ from rules import build_snapshot
 from trader import trader_overlay,apply_sector_relative_strength
 from performance import calendar_diary
 from research_cohort_r387 import run_cohort, rules_fingerprint
+from session_integrity_r388 import audit_session_continuity
 from research_integrity_r385 import parse_twse_actions, annotate_actions, canonical_pool
 from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
@@ -601,6 +602,9 @@ def run(days,delay,as_of=None,backfill_offset=0):
                 key=market+it['code']
                 stock=allstocks.setdefault(key,{'code':it['code'],'name':it['name'],'market':market,'bars':[]})
                 stock['name']=it['name']
+                stock['volumeUnit']='lots'  # explicit from official shares/1000 parser
+                prev_verified=stock.get('volumeUnitVerifiedFrom')
+                stock['volumeUnitVerifiedFrom']=min(prev_verified,stamp) if isinstance(prev_verified,str) else stamp
                 stock['bars']=[b for b in stock['bars'] if b[0]!=stamp]
                 stock['bars'].append(it['bar']);stock['bars'].sort(key=lambda b:b[0]);stock['bars']=stock['bars'][-780:]
             modified+=len(rows)
@@ -695,6 +699,9 @@ def run(days,delay,as_of=None,backfill_offset=0):
         if not isinstance(cal,dict) or any(not isinstance(b,list) or not b or not isinstance(b[0],str) for b in cal.get('bars',[])):cal={}
     except (OSError,ValueError,TypeError):
         cal={}
+    # Inform the APP about missing exchange-index sessions without inventing
+    # reasons (IPO, suspension and quote failure require an official registry).
+    snapshot['sessionContinuityR388'] = audit_session_continuity(allstocks, cal, snapshot['asOf'])
     # R387 research diary: immutable zero-signal seals + frozen outcomes. A
     # 90%-of-yesterday quote threshold is NOT a verified securities master:
     # never claim forward performance from that threshold alone.

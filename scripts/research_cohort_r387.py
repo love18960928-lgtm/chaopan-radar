@@ -71,8 +71,29 @@ def _action_state(row):
     return 'unverified'
 
 
+def _valid_bar(bar):
+    """Reject fabricated/invalid OHLC and ambiguous units before measuring P&L."""
+    if not isinstance(bar, (list, tuple)) or len(bar) < 6:
+        return False
+    values = bar[1:6]
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool)
+               and math.isfinite(x) and x > 0 for x in values):
+        return False
+    o, high, low, close, volume_lots = values
+    return low <= min(o, close) <= max(o, close) <= high
+
+
+def _event_digest(events):
+    """Content fingerprint excludes later outcome status but includes immutable entry facts."""
+    keys = [(e.get('market'), e.get('code'), e.get('signalClose'),
+             e.get('neck'), e.get('generatedAt'), e.get('priceBasis'),
+             e.get('actionAudit'), e.get('quoteCoverageVerified'),
+             e.get('barVolumeUnit'), e.get('barVolumeVerifiedFrom')) for e in events]
+    return _sha256(sorted(keys, key=lambda x: (str(x[0]), str(x[1]))))
+
+
 def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar,
-               version=VERSION, *, quote_coverage_ok=True):
+               version=VERSION, *, quote_coverage_ok=False):
     """Return (summary, *new* event list, *new* day seals). No input is mutated.
 
     `quote_coverage_ok` requires independent securities-master reconciliation.
@@ -116,19 +137,36 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
                                priceBasis=r.get('priceBasis', 'raw'), onePriceLimit=r.get('onePriceLimit',False),
                                corporateActionCoverage=r.get('corporateActionCoverage', 'unverified'),
                                actionAudit=_action_state(r), quoteCoverageVerified=bool(quote_coverage_ok),
+                               barVolumeUnit=stocks.get(r['market'] + r['code'], {}).get('volumeUnit', 'unverified'),
+                               barVolumeVerifiedFrom=stocks.get(r['market'] + r['code'], {}).get('volumeUnitVerifiedFrom'),
                                frozenOutcomes={}, researchOnly=True))
             seen.add(key)
+        partition[day]['eventDigest'] = _event_digest(
+            [e for e in events if e.get('date') == day and e.get('signalRulesVersion') == version])
     elif existing_seal is not None:
         previous = {(e.get('market'), e.get('code')) for e in events
                     if e.get('date') == day and e.get('signalRulesVersion') == version}
         rejected_rerun = len(set(keys) - previous)
 
     cohort = [e for e in events if e.get('signalRulesVersion') == version]
+    tampered_days = set()
+    legacy_seals_without_digest = 0
+    for sealed_day, seal in partition.items():
+        if not isinstance(seal, dict):
+            tampered_days.add(sealed_day)
+            continue
+        expected_digest = seal.get('eventDigest')
+        if not expected_digest:
+            legacy_seals_without_digest += 1
+            continue
+        sealed_events = [e for e in cohort if e.get('date') == sealed_day]
+        if len(sealed_events) != seal.get('signalCount') or _event_digest(sealed_events) != expected_digest:
+            tampered_days.add(sealed_day)
     index = {d: i for i, d in enumerate(days)} if days else {}
     for e in cohort:
         frozen = dict(e.get('frozenOutcomes') or {})
-        # Do not mutate or backfill any outcome when current market calendar is invalid.
-        if not days or e['date'] not in index:
+        # Tampered seals must never be silently used to freeze new outcomes.
+        if not days or e['date'] not in index or e['date'] in tampered_days:
             continue
         i = index[e['date']]
         stock = stocks.get(e['market'] + e['code'], {})
@@ -147,13 +185,17 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
                 status = 'securityMasterUnverified'
             elif e.get('actionAudit') != 'verified':
                 status = 'corporateActionUnverified'
+            elif (e.get('barVolumeUnit') != 'lots' or stock.get('volumeUnit') != 'lots'
+                  or not e.get('barVolumeVerifiedFrom')
+                  or e.get('barVolumeVerifiedFrom') > e['date']):
+                status = 'volumeUnitUnverified'
             elif e['date'] not in bars:
                 status = 'signalBarMissing'
             elif any(d not in bars for d in window):
                 status = 'missingSessionUnclassified'
             elif any(not isinstance(bars[d][5], (int, float)) or bars[d][5] <= 0 for d in window):
                 status = 'zeroVolumeOrSuspendedUnclassified'
-            elif any(not all(isinstance(x, (int, float)) and math.isfinite(x) and x > 0 for x in bars[d][1:5]) for d in window):
+            elif not all(_valid_bar(bars[d]) for d in [e['date'], *window]):
                 status = 'invalidOHLC'
             else:
                 first, last = bars[window[0]], bars[window[-1]]
@@ -174,22 +216,26 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
             payload = dict(status=status, grossReturnPct=gross, netReturnPct=net,
                            observedAt=day, sessionCount=h,
                            inputDigest=_sha256([bars.get(d) for d in [e['date'], *window]]),
-                           executionModel='one-lot-at-next-open-5pct-volume-cap-research')
+                           volumeUnit='lots', executionModel='one-lot-at-next-open-5pct-volume-cap-research')
             frozen[label] = payload
         e['frozenOutcomes'] = frozen
     summary = dict(version=version, asOf=day, researchOnly=True, calendarReady=bool(days),
                    quoteCoverageReady=bool(quote_coverage_ok),
                    acceptedNewDaySeal=is_new_seal, daySealed=day in partition,
-                   sealedZeroSignalDays=sum(x.get('signalCount') == 0 for x in partition.values()),
+                   sealedZeroSignalDays=sum(isinstance(x, dict) and x.get('signalCount') == 0 for x in partition.values()),
+                   sealedDayIntegrityViolations=sorted(tampered_days),
+                   sealedLegacyDaysWithoutDigest=legacy_seals_without_digest,
                    rejectedSameDayLateSignals=rejected_rerun,
                    cohortRecorded=len(cohort), previousRulesSignals=len(events) - len(cohort),
                    publicationVerified=False, adjustedCorporateActionCoverageVerified=False,
                    portfolioPerformanceVerified=False,
+                   barVolumeUnitPolicy='lots-verified-in-current-stock-metadata-or-unresolved',
                    warning='研究紀錄：歷史權息、證券主檔/停牌、公開發布時間與委託成交未證實；不得聲稱勝率或組合績效。')
     for h in HORIZONS:
-        outcomes = Counter(e.get('status' + str(h), 'pending') for e in cohort)
+        outcomes = Counter('sealIntegrityViolated' if e.get('date') in tampered_days
+                           else e.get('status' + str(h), 'pending') for e in cohort)
         vals = [e.get('netReturn' + str(h) + 'Pct') for e in cohort
-                if e.get('status' + str(h)) == 'evaluated' and e.get('netReturn' + str(h) + 'Pct') is not None]
+                if e.get('date') not in tampered_days and e.get('status' + str(h)) == 'evaluated' and e.get('netReturn' + str(h) + 'Pct') is not None]
         summary['outcomes' + str(h)] = dict(outcomes)
         summary['sample' + str(h)] = len(vals)
         summary['conditionalNetAverage' + str(h)] = round(sum(vals) / len(vals), 2) if len(vals) >= 30 else None

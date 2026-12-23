@@ -17,7 +17,7 @@ def fixture(n=25):
     r = dict(date=dates[0], market='上市', code='1101', name='TEST',
              close=101., priceConfirmed=True, corporateActionCoverage='verifiedFullHistory',
              priceBasis='adjusted-ohlc', neck=98.)
-    stocks = {'上市1101': {'bars': bars}}
+    stocks = {'上市1101': {'bars': bars, 'volumeUnit': 'lots', 'volumeUnitVerifiedFrom': dates[0]}}
     return dates, bars, c, r, stocks
 
 
@@ -102,7 +102,7 @@ class R387Cohort(unittest.TestCase):
         old_digest = ev[0]['frozenOutcomes']['5']['inputDigest']
         changed = [b[:] for b in bars]
         changed[5][4] = 130.
-        _, later, _ = run(ev, seals, {'上市1101': {'bars': changed}}, [], dates[23], cal(23))
+        _, later, _ = run(ev, seals, {'上市1101': {'bars': changed, 'volumeUnit': 'lots', 'volumeUnitVerifiedFrom': dates[0]}}, [], dates[23], cal(23))
         self.assertEqual(later[0]['netReturn5Pct'], fixed)
         self.assertEqual(later[0]['frozenOutcomes']['5']['inputDigest'], old_digest)
         self.assertIn('20', later[0]['frozenOutcomes'])
@@ -111,12 +111,12 @@ class R387Cohort(unittest.TestCase):
         dates, bars, cal, row, stocks = fixture()
         _, ev, seals = run([], {}, stocks, [row], dates[0], cal(0))
         no3 = [b for b in bars if b[0] != dates[3]]
-        report, missing, _ = run(ev, seals, {'上市1101': {'bars': no3}}, [], dates[7], cal(7))
+        report, missing, _ = run(ev, seals, {'上市1101': {'bars': no3, 'volumeUnit': 'lots', 'volumeUnitVerifiedFrom': dates[0]}}, [], dates[7], cal(7))
         self.assertEqual(missing[0]['status5'], 'missingSessionUnclassified')
         self.assertEqual(report['sample5'], 0)
         locked = [b[:] for b in bars]
-        locked[5][2] = locked[5][3] = 101.
-        _, ev2, _ = run(ev, seals, {'上市1101': {'bars': locked}}, [], dates[7], cal(7))
+        locked[5][1:5] = [101., 101., 101., 101.]
+        _, ev2, _ = run(ev, seals, {'上市1101': {'bars': locked, 'volumeUnit': 'lots', 'volumeUnitVerifiedFrom': dates[0]}}, [], dates[7], cal(7))
         self.assertEqual(ev2[0]['status5'], 'lockedExitUnresolved')
 
     def test_low_volume_entry_blocked(self):
@@ -124,7 +124,7 @@ class R387Cohort(unittest.TestCase):
         _, ev, seals = run([], {}, stocks, [row], dates[0], cal(0))
         low = [b[:] for b in bars]
         low[1][5] = 5.
-        _, result, _ = run(ev, seals, {'上市1101': {'bars': low}}, [], dates[7], cal(7))
+        _, result, _ = run(ev, seals, {'上市1101': {'bars': low, 'volumeUnit': 'lots', 'volumeUnitVerifiedFrom': dates[0]}}, [], dates[7], cal(7))
         self.assertEqual(result[0]['status5'], 'lowParticipationUnresolved')
 
     def test_no_prior_events_are_mutated(self):
