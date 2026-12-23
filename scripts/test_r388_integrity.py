@@ -66,9 +66,9 @@ class ForwardCohortAdversarial(unittest.TestCase):
     def test_frozen_outcome_only_does_not_trip_signal_digest(self):
         days, _, cal, row, stocks = fixture()
         _, ev, seals = run([], {}, stocks, [row], days[0], cal(0))
-        report, matured, _ = run(ev, seals, stocks, [], days[7], cal(7))
+        report, matured, matured_seals = run(ev, seals, stocks, [], days[7], cal(7))
         self.assertEqual(report['sealedDayIntegrityViolations'], [])
-        report2, _, _ = run(matured, seals, stocks, [], days[9], cal(9))
+        report2, _, _ = run(matured, matured_seals, stocks, [], days[9], cal(9))
         self.assertEqual(report2['sealedDayIntegrityViolations'], [])
 
     def test_volume_metadata_missing_blocks_return(self):

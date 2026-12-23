@@ -87,9 +87,24 @@ def _event_digest(events):
     """Content fingerprint excludes later outcome status but includes immutable entry facts."""
     keys = [(e.get('market'), e.get('code'), e.get('signalClose'),
              e.get('neck'), e.get('generatedAt'), e.get('priceBasis'),
-             e.get('actionAudit'), e.get('quoteCoverageVerified'),
+             e.get('actionAudit'), e.get('corporateActionCoverage'),
+             e.get('quoteCoverageVerified'), e.get('onePriceLimit'),
              e.get('barVolumeUnit'), e.get('barVolumeVerifiedFrom')) for e in events]
     return _sha256(sorted(keys, key=lambda x: (str(x[0]), str(x[1]))))
+
+
+def _outcome_digest(events, horizon):
+    """A day/horizon seal protects mature outcome *values*, not only input signals.
+
+    This detects accidental edits inside our local saved archive. The seal lives
+    beside the values and is NOT a public, cryptographically immutable receipt.
+    """
+    label = str(horizon)
+    items = [(e.get('market'), e.get('code'),
+              e.get('status' + label), e.get('return' + label + 'Pct'),
+              e.get('netReturn' + label + 'Pct'),
+              (e.get('frozenOutcomes') or {}).get(label)) for e in events]
+    return _sha256(sorted(items, key=lambda x: (str(x[0]), str(x[1]))))
 
 
 def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar,
@@ -149,8 +164,10 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
         rejected_rerun = len(set(keys) - previous)
 
     cohort = [e for e in events if e.get('signalRulesVersion') == version]
-    tampered_days = set()
+    tampered_days = {e.get('date') for e in cohort if e.get('date') not in partition}
     legacy_seals_without_digest = 0
+    legacy_mature_outcomes_without_seal = 0
+    frozen_inputs_changed = []
     for sealed_day, seal in partition.items():
         if not isinstance(seal, dict):
             tampered_days.add(sealed_day)
@@ -158,9 +175,32 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
         expected_digest = seal.get('eventDigest')
         if not expected_digest:
             legacy_seals_without_digest += 1
+            # Cannot reconstruct a historical signal receipt from today's
+            # files. Preserve the old research rows but quarantine returns.
+            tampered_days.add(sealed_day)
             continue
         sealed_events = [e for e in cohort if e.get('date') == sealed_day]
         if len(sealed_events) != seal.get('signalCount') or _event_digest(sealed_events) != expected_digest:
+            tampered_days.add(sealed_day)
+        # A correct entry fingerprint alone cannot protect edited mature returns.
+        # Every completed horizon must carry its own locally persisted checksum.
+        outcome_digests = seal.get('outcomeDigests', {})
+        if not isinstance(outcome_digests, dict):
+            tampered_days.add(sealed_day)
+            continue
+        for h in HORIZONS:
+            label = str(h)
+            mature_count = sum(label in (e.get('frozenOutcomes') or {}) for e in sealed_events)
+            if label in outcome_digests:
+                if (mature_count != len(sealed_events) or
+                        _outcome_digest(sealed_events, h) != outcome_digests[label]):
+                    tampered_days.add(sealed_day)
+            elif mature_count:
+                # Old already-mature cohorts did not seal outcomes: do not
+                # backfill their checksums and claim they were always proven.
+                legacy_mature_outcomes_without_seal += mature_count
+                tampered_days.add(sealed_day)
+        if any(key not in {str(h) for h in HORIZONS} for key in outcome_digests):
             tampered_days.add(sealed_day)
     index = {d: i for i, d in enumerate(days)} if days else {}
     for e in cohort:
@@ -170,10 +210,20 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
             continue
         i = index[e['date']]
         stock = stocks.get(e['market'] + e['code'], {})
-        bars = {b[0]: b for b in stock.get('bars', []) if len(b) >= 6 and b[0] <= day}
+        original_bars = [b for b in stock.get('bars', [])
+                         if isinstance(b, (list, tuple)) and len(b) >= 6
+                         and isinstance(b[0], str) and b[0] <= day]
+        bars = {b[0]: b for b in original_bars}
         for h in HORIZONS:
             label = str(h)
             if label in frozen:
+                # Keep original values fixed, but surface later quote changes
+                # instead of silently pretending the source never changed.
+                if len(days) - i - 1 >= h and e['date'] in bars:
+                    window = days[i+1:i+1+h]
+                    original_hash = frozen[label].get('inputDigest') if isinstance(frozen[label], dict) else None
+                    if original_hash and original_hash != _sha256([bars.get(d) for d in [e['date'], *window]]):
+                        frozen_inputs_changed.append((e['date'], e['market'], e['code'], h))
                 continue
             if len(days) - i - 1 < h:
                 e['status' + label] = 'pending'
@@ -193,6 +243,12 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
                 status = 'signalBarMissing'
             elif any(d not in bars for d in window):
                 status = 'missingSessionUnclassified'
+            elif (len([b for b in original_bars if e['date'] <= b[0] <= window[-1]]) !=
+                  len({b[0] for b in original_bars if e['date'] <= b[0] <= window[-1]})):
+                status = 'duplicateSessionUnresolved'
+            elif [b[0] for b in original_bars if e['date'] <= b[0] <= window[-1]] != sorted(
+                    b[0] for b in original_bars if e['date'] <= b[0] <= window[-1]):
+                status = 'unorderedSessionUnresolved'
             elif any(not isinstance(bars[d][5], (int, float)) or bars[d][5] <= 0 for d in window):
                 status = 'zeroVolumeOrSuspendedUnclassified'
             elif not all(_valid_bar(bars[d]) for d in [e['date'], *window]):
@@ -219,23 +275,45 @@ def run_cohort(existing, day_seals, stocks, candidates, day, generated, calendar
                            volumeUnit='lots', executionModel='one-lot-at-next-open-5pct-volume-cap-research')
             frozen[label] = payload
         e['frozenOutcomes'] = frozen
+    # All signals for one seal mature on the same exchange session. Persist a
+    # *single digest per horizon/day* (not hundreds of per-stock hashes).
+    for sealed_day, seal in partition.items():
+        if sealed_day in tampered_days or not isinstance(seal, dict):
+            continue
+        sealed_events = [e for e in cohort if e.get('date') == sealed_day]
+        if not sealed_events:
+            continue
+        checksums = seal.setdefault('outcomeDigests', {})
+        for h in HORIZONS:
+            label = str(h)
+            if label not in checksums and all(label in (e.get('frozenOutcomes') or {}) for e in sealed_events):
+                checksums[label] = _outcome_digest(sealed_events, h)
     summary = dict(version=version, asOf=day, researchOnly=True, calendarReady=bool(days),
                    quoteCoverageReady=bool(quote_coverage_ok),
                    acceptedNewDaySeal=is_new_seal, daySealed=day in partition,
                    sealedZeroSignalDays=sum(isinstance(x, dict) and x.get('signalCount') == 0 for x in partition.values()),
                    sealedDayIntegrityViolations=sorted(tampered_days),
                    sealedLegacyDaysWithoutDigest=legacy_seals_without_digest,
+                   legacyMatureOutcomesWithoutSeal=legacy_mature_outcomes_without_seal,
+                   frozenSourceCorrectionCount=len(frozen_inputs_changed),
+                   frozenSourceCorrectionExamples=[dict(date=d, market=m, code=c, horizon=h)
+                                                   for d,m,c,h in frozen_inputs_changed[:8]],
                    rejectedSameDayLateSignals=rejected_rerun,
                    cohortRecorded=len(cohort), previousRulesSignals=len(events) - len(cohort),
                    publicationVerified=False, adjustedCorporateActionCoverageVerified=False,
                    portfolioPerformanceVerified=False,
                    barVolumeUnitPolicy='lots-verified-in-current-stock-metadata-or-unresolved',
                    warning='研究紀錄：歷史權息、證券主檔/停牌、公開發布時間與委託成交未證實；不得聲稱勝率或組合績效。')
+    correction_keys = set(frozen_inputs_changed)
     for h in HORIZONS:
         outcomes = Counter('sealIntegrityViolated' if e.get('date') in tampered_days
+                           else 'sourceRevisionUnresolved' if (e.get('date'), e.get('market'), e.get('code'), h) in correction_keys
                            else e.get('status' + str(h), 'pending') for e in cohort)
         vals = [e.get('netReturn' + str(h) + 'Pct') for e in cohort
-                if e.get('date') not in tampered_days and e.get('status' + str(h)) == 'evaluated' and e.get('netReturn' + str(h) + 'Pct') is not None]
+                if e.get('date') not in tampered_days
+                and (e.get('date'), e.get('market'), e.get('code'), h) not in correction_keys
+                and e.get('status' + str(h)) == 'evaluated'
+                and e.get('netReturn' + str(h) + 'Pct') is not None]
         summary['outcomes' + str(h)] = dict(outcomes)
         summary['sample' + str(h)] = len(vals)
         summary['conditionalNetAverage' + str(h)] = round(sum(vals) / len(vals), 2) if len(vals) >= 30 else None
