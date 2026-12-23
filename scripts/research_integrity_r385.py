@@ -89,7 +89,7 @@ def canonical_pool(snapshot, rows):
     legacy={(r['market'],r['code']):r for r in snapshot.get('candidates',[])}
     pool=[]
     for r in rows:
-        if r.get('rawSignalBlockedByAction') or r.get('date')!=snapshot['asOf']:continue
+        if r.get('rawSignalBlockedByAction') or r.get('rawSignalBlockedBySession') or r.get('date')!=snapshot['asOf']:continue
         tags=r.get('tags') or []
         if not (r.get('priceConfirmed') or r.get('preLaunch') or r.get('followStatus')=='突破續強' or 'near' in tags or 'volume' in tags or 'limit' in tags):continue
         c={**legacy.get((r['market'],r['code']),{}),**r}

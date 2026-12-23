@@ -26,6 +26,7 @@ from trader import trader_overlay,apply_sector_relative_strength
 from performance import calendar_diary
 from research_cohort_r387 import run_cohort, rules_fingerprint
 from session_integrity_r388 import audit_session_continuity
+from session_gate_r390 import gate_universe_sessions
 from research_integrity_r385 import parse_twse_actions, annotate_actions, canonical_pool
 from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
@@ -674,6 +675,16 @@ def run(days,delay,as_of=None,backfill_offset=0):
             LOG.warning('Corporate action coverage unverified: %s',exc)
             universe['knownActionFeed']={'status':'unverified'}
     annotate_actions(universe['rows'],allstocks,snapshot['asOf'])
+    # R390: a missing/duplicate/invalid candle inside the 120 reference sessions
+    # invalidates a confirmed breakout; leave raw K bars visible for diagnosis.
+    # Do this BEFORE canonical_pool so blocked signals cannot enter its diary.
+    try:
+        session_calendar=json.loads((ROOT/'data'/'taiex-daily.json').read_text('utf-8'))
+    except (OSError,ValueError,TypeError):
+        session_calendar={}
+    snapshot['sessionGateR390']=gate_universe_sessions(
+        universe['rows'],allstocks,session_calendar,snapshot['asOf'])
+    universe['sessionGateR390']=snapshot['sessionGateR390']
     # Distinguish raw security counts, source quote counts and actual published rows.
     actual={m:sum(r.get('market')==m for r in universe['rows']) for m in ('上市','上櫃')}
     universe['marketCount']=dict(actual)
