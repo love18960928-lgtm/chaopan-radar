@@ -425,9 +425,8 @@ jobs:
                       ex,pay,amt=day(oldrec.get('exDate')),day(oldrec.get('payDate')),num(oldrec.get('amount'))
                       if not ex or not pay or pay<ex or amt is None or amt<=0 or ex in events or ex in conflicts: continue
                       retained.setdefault(ex,{}).setdefault((pay,amt),set()).add(oldrec['source'])
-                  # Independently verified announcement participates in conflict detection too.
-                  if code=='00406A' and '2026-11-03' not in events and '2026-11-03' not in conflicts:
-                      retained.setdefault('2026-11-03',{}).setdefault(('2026-11-27',0.138),set()).add('TWSE announcement 2026-10-30')
+                  # Keep previously verified announcement records from source data,
+                  # but NEVER inject fixed ticker/date/amount constants into a live feed.
                   for ex,candidates in retained.items():
                       if len(candidates)!=1:
                           conflicts.add(ex); continue
@@ -435,8 +434,10 @@ jobs:
                       records.append({'exDate':ex,'payDate':pay,'amount':amt,'source':SOURCE if SOURCE in sources else 'TWSE announcement 2026-10-30'})
                   records=sorted((z for z in records if z['exDate'] not in conflicts),key=lambda x:x['exDate'])
                   latest=records[-1] if records else None
-                  # Preserve unresolved announced date until a verified amount is collected, including after ex-date.
-                  next_ex='2026-12-02' if code=='00406A' and not any(z['exDate']=='2026-12-02' for z in records) else None
+                  # Retain an unresolved observed date, even past ex-date, solely
+                  # to BLOCK price-adjusted claims; post-enrichment QA warns it is stale.
+                  observed=previous.get('nextExPending')
+                  next_ex=observed if day(observed) and not any(z['exDate']==observed for z in records) else None
                   r['distributionDetail']={'latest':latest,'history':records,'conflictDates':sorted(conflicts),'nextExPending':next_ex} if records or next_ex or conflicts else None
                   print('R197_ETF_EXTRA',code,date,'NAV',bool(r.get('navDetail')),'DIV',bool(latest),flush=True)
                   if not r.get('navDetail'): print('::warning::ETF NAV unavailable for '+code+' '+date+'; no stale NAV used',flush=True)
@@ -460,6 +461,11 @@ jobs:
       - name: Verify ETF parser after enrichment
         if: ${{ !inputs.publish_only }}
         run: python -m unittest scripts/test_etf_daily.py -v
+      - name: R387 audit all enriched ETF dividend metadata
+        if: ${{ !inputs.publish_only }}
+        run: |
+          python -m unittest discover -s scripts -p test_r387_integrity.py -v
+          python scripts/etf_quality_r387.py data/etf-daily.json
       - name: Commit only independent ETF feed with safe retry
         if: ${{ !inputs.publish_only }}
         run: |
