@@ -24,6 +24,7 @@ from html import unescape
 from rules import build_snapshot
 from trader import trader_overlay,apply_sector_relative_strength
 from performance import calendar_diary
+from research_cohort_r387 import run_cohort, rules_fingerprint
 from research_integrity_r385 import parse_twse_actions, annotate_actions, canonical_pool
 from market_quality import breadth
 from risk_v22 import build_universe, published_fundamentals
@@ -567,6 +568,7 @@ def run(days,delay,as_of=None,backfill_offset=0):
     # Keep prospective signal diary when rebuilding/updating history.
     prior_history=json.loads(HISTORY.read_text('utf-8')) if HISTORY.exists() else {}
     historical_signals=prior_history.get('signalEvents',[])
+    signal_day_seals=prior_history.get('signalDaySeals',{})
     structure_journal=prior_history.get('structureJournal',{})
     # One valid stock record is NOT proof that an entire exchange session was
     # collected. Index by distinct market+date+code, then repair incomplete days.
@@ -668,6 +670,18 @@ def run(days,delay,as_of=None,backfill_offset=0):
             LOG.warning('Corporate action coverage unverified: %s',exc)
             universe['knownActionFeed']={'status':'unverified'}
     annotate_actions(universe['rows'],allstocks,snapshot['asOf'])
+    # Distinguish raw security counts, source quote counts and actual published rows.
+    actual={m:sum(r.get('market')==m for r in universe['rows']) for m in ('上市','上櫃')}
+    universe['marketCount']=dict(actual)
+    snapshot['publishedRowCountByMarket']=dict(actual)
+    snapshot['publishedRowCount']=len(universe['rows'])
+    snapshot['dataIntegrityR387']={
+        'securitiesMaster':'not available',
+        'calendarCoverage':'index dates verified; individual listing/suspension status unknown',
+        'priceAdjustmentCoverage':{c:sum(r.get('corporateActionCoverage')==c for r in universe['rows']) for c in ('partial','unverified')},
+        'quoteCountDefinition':'marketCount=source universe, activeMarketCount=previous quote collection, publishedRowCount=actual universe rows',
+        'institutionalDefinition':'individual stock selection does not ingest T86; separate ETF feed may contain verified T86',
+    }
     pool=canonical_pool(snapshot,universe['rows'])
     for c in pool:
         # Investment's original score scale is not the canonical structure scale.
@@ -681,8 +695,15 @@ def run(days,delay,as_of=None,backfill_offset=0):
         if not isinstance(cal,dict) or any(not isinstance(b,list) or not b or not isinstance(b[0],str) for b in cal.get('bars',[])):cal={}
     except (OSError,ValueError,TypeError):
         cal={}
-    snapshot['performance'],updated_signals=calendar_diary(
-        historical_signals,allstocks,pool,snapshot['asOf'],snapshot['generatedAt'],cal,version='r385-calendar-research')
+    # R387 research diary: immutable zero-signal seals + frozen outcomes. A
+    # 90%-of-yesterday quote threshold is NOT a verified securities master:
+    # never claim forward performance from that threshold alone.
+    cohort_version=rules_fingerprint(ROOT)
+    snapshot['performance'],updated_signals,updated_seals=run_cohort(
+        historical_signals,signal_day_seals,allstocks,pool,snapshot['asOf'],
+        snapshot['generatedAt'],cal,version=cohort_version,
+        quote_coverage_ok=False)
+    snapshot['performance']['coverageBlocker']='缺官方證券主檔、停牌/下市名冊及逐日 100% 名單核對。不能以90%前日覆蓋率冒充全量。'
     snapshot['rulesVersion']='eod-v3.0.3-continuation'
     snapshot['rankMethod']='V3.0.3: recent neckline plus historical price-range continuation, early breakout and pullback tracked separately; EOD only'
     snapshot['performanceCaveat']=snapshot['performance']['warning']
@@ -702,13 +723,13 @@ def run(days,delay,as_of=None,backfill_offset=0):
     # Safety: don't replace the public radar with partial market/insufficient history.
     # Keep raw observations for later recovery, but only write new public snapshot if healthy.
     if snapshot['mode']!='live':
-        atomic_json(HISTORY,{'schema':1,'stocks':list(allstocks.values()),'signalEvents':historical_signals,'structureJournal':structure_journal})
+        atomic_json(HISTORY,{'schema':1,'stocks':list(allstocks.values()),'signalEvents':historical_signals,'signalDaySeals':signal_day_seals,'structureJournal':structure_journal})
         LOG.warning('BLOCKED public snapshot: market coverage/date inconsistent: %s',snapshot['marketAsOf'])
         return
     # Record changes prospectively, including risk-only and event identity changes.
     for row in universe['rows']:
         update_structure_journal(structure_journal, row, snapshot['asOf'])
-    atomic_json(HISTORY,{'schema':1,'stocks':list(allstocks.values()),'signalEvents':updated_signals,'structureJournal':structure_journal})
+    atomic_json(HISTORY,{'schema':1,'stocks':list(allstocks.values()),'signalEvents':updated_signals,'signalDaySeals':updated_seals,'structureJournal':structure_journal})
     atomic_json(UNIVERSE,universe)
     atomic_json(SNAPSHOT,snapshot)
     LOG.info('Wrote %s records, %s eligible stocks, %s candidates on %s',modified,snapshot['eligibleCount'],snapshot['candidateCount'],snapshot['asOf'])

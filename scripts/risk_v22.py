@@ -359,7 +359,7 @@ def build_universe(stocks, snapshot, asof):
                         for tag in ('first','prep','near','volume','limit','follow')}
     snapshot['canonicalSignalsVersion']='single-source-structure-v25-r45-QA'
     return {'schema':3,'rulesVersion':'eod-v3.0.3-continuation','asOf':asof,'marketAsOf':snapshot.get('marketAsOf'),
-            'marketCount':snapshot.get('activeMarketCount'), 'coverage':len(rows),
+            'marketCount':{m:sum(r['market']==m for r in rows) for m in ('上市','上櫃')}, 'coverage':len(rows),
             'notes':['全市場盤後掃描；不等於個股主力持股紀錄','同市場比較以股票等權中位數估計，非加權指數',
                      '前波低點／大量K／缺口支撐為價量參考，非主力成本或保證價','公開日K未還原權值，異常價差須核對','外資投信若無經日期驗證的可靠來源，不假造法人資料'],
             'rows':rows}
