@@ -2,7 +2,7 @@
    Uses only closed daily OHLCV. Thresholds are research heuristics, not probabilities. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ChaopanIndexRisk=api;})(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
- const VERSION='r376-index-regime-v2',finite=x=>typeof x==='number'&&Number.isFinite(x);
+ const VERSION='r391-index-nextday-plan',finite=x=>typeof x==='number'&&Number.isFinite(x);
  const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
  const valid=(b,i,a)=>Array.isArray(b)&&b.length>=6&&dateOK(b[0])&&(!i||b[0]>a[i-1][0])&&b.slice(1,5).every(x=>finite(x)&&x>0)&&b[2]>=Math.max(b[1],b[3],b[4])&&b[3]<=Math.min(b[1],b[4])&&(b[5]===null||finite(b[5])&&b[5]>=0);
  function series(bars){
@@ -46,7 +46,9 @@
    // Legacy risk score only as a replay comparison, not an independent vote.
    const oldScore=+(c<m5)+ +(c<m10)+ +(c<m20)+ +(m5<m10)+ +(ret5<=-3)+ +(c/Math.max(...bars.slice(i-19,i+1).map(b=>b[4]))<=.95);
    const oldLevel=oldScore>=3?(directional&&hist<0?3:2):oldScore===2?1:0;
-   result.push({version:VERSION,date,close:c,state,label:labels[state],level,short,shock,stall,bearRetained,draw60,ret1,ret5,m5,m10,m20,m60,m120,m240,ma60Slope5:100*(m60/ma(i-5,60)-1),dif,dea,hist,k,d,rsi,pdi,mdi,adx,volRatio,priorLow,prevHigh,giveback,oldLevel,oldScore});
+   const nextMA=n=>bars.slice(i-n+2,i+1).reduce((v,b)=>v+b[4],0)/(n-1);
+   const nextDay={ma5:nextMA(5),ma10:nextMA(10),ma20:nextMA(20),ma60:nextMA(60),prevHigh:h,prevLow:l,priorDayHigh:p[2],priorDayLow:p[3],sellBelow:nextMA(10),weakBelow:l,bearBelow:p[3],repairAbove:nextMA(20),midBearRelease:nextMA(60)};
+   result.push({version:VERSION,date,close:c,state,label:labels[state],level,short,shock,stall,bearRetained,draw60,ret1,ret5,m5,m10,m20,m60,m120,m240,ma60Slope5:100*(m60/ma(i-5,60)-1),dif,dea,hist,k,d,rsi,pdi,mdi,adx,volRatio,priorLow,prevHigh,giveback,oldLevel,oldScore,nextDay});
   }return result;
  }
  function analyze(bars){return series(bars).at(-1)||null;}

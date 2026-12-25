@@ -5907,7 +5907,8 @@ function r375Regime(raw,date){
 function r375RegimeHTML(r){
  if(!r)return '<small>加權中期結構：歷史資料／交易日參考待核對</small>';
  const f=x=>Number.isFinite(x)?x.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'待補';
- return `<div style="font-size:12px;line-height:1.65"><b style="color:${r.level===2?'#48d2a0':r.level===1?'#ffd36e':'#d7e6ed'}">${esc(r.label+'｜'+r.short)}${r.shock?'｜急跌警報':''}</b> <small>${esc(r.date)}・盤後</small><br><small>MA20 ${f(r.m20)}｜MA60 ${f(r.m60)}｜MA120 ${f(r.m120)}｜MA240 ${f(r.m240)}<br>距近60日最高收盤 ${r.draw60.toFixed(2)}%${r.bearRetained?'（空方結構尚未修復）':''}｜季線近5日變化 ${r.ma60Slope5.toFixed(2)}%｜量比 ${r.volRatio===null?'待核':r.volRatio.toFixed(2)+'倍'}${r.stall?'｜放量回吐警戒':''}<br>短線反彈不等於中期翻多；盤後觀察，非即時或交易指令。</small></div>`;
+ const n=r.nextDay||{};
+ return `<div style="font-size:12px;line-height:1.65"><b style="color:${r.level===2?'#48d2a0':r.level===1?'#ffd36e':'#d7e6ed'}">${esc(r.label+'｜'+r.short)}${r.shock?'｜急跌警報':''}</b> <small>${esc(r.date)}・盤後</small><br><small>MA20 ${f(r.m20)}｜MA60 ${f(r.m60)}｜MA120 ${f(r.m120)}｜MA240 ${f(r.m240)}<br>距近60日最高收盤 ${r.draw60.toFixed(2)}%${r.bearRetained?'（空方結構尚未修復）':''}｜季線近5日變化 ${r.ma60Slope5.toFixed(2)}%｜量比 ${r.volRatio===null?'待核':r.volRatio.toFixed(2)+'倍'}${r.stall?'｜放量回吐警戒':''}<br><b>隔日作戰（收盤判斷）</b>：站上 ${f(n.ma5)} 短線轉強；站上 ${f(n.repairAbove)} 解除轉弱警戒；跌破 ${f(n.sellBelow)} 操作倉減碼；跌破 ${f(n.weakBelow)} 短線轉弱；跌破 ${f(n.bearBelow)} 短線轉空確認；中期空方解除需站回 ${f(n.midBearRelease)} 附近。<br>短線反彈不等於中期翻多；盤後觀察，非即時或交易指令。</small></div>`;
 }
 
 function r282PaintHomeIndex(){
