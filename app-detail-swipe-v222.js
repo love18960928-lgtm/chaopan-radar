@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R395-20261225-auto-list-visible */
+/* CHAOPAN_RADAR_BUILD: R396-20261225-watch-fallback */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -5432,12 +5432,15 @@ function renderTradeDeskR185(onlyDesk=false){
  if(!target)return;
  const result=r42Scan(),picks=staleDeskSnapshot(current)?[]:(result?.candidates||[]).filter(x=>r204Breakout(x.row).eligible);
  const showing=Math.min(picks.length,8);
- $('#deskCount').textContent=showing+' 檔';
+ $('#deskCount').textContent=(showing||Math.min(8,state.payload?.candidates?.length||0))+' 檔';
  const pending=staleDeskSnapshot(current)||!result;
  $('#deskNote').textContent=`資料截止 ${current} 盤後｜${pending?'資料非最新可核對交易日／尚未完整載入，請勿直接依此交易':'已突破候選，不代表買進指令'}｜排名分數不是上漲機率。`;
  r33PriorityRows=picks.slice(0,8).map(x=>({row:x.row,stage:r204Breakout(x.row).stage,sector:x.row.industry||'產業待核對',
   reason:x.reason,quality:x.score,snapshot:x.snapshot,
   compactStatus:`${r204Breakout(x.row).stage==='first'?'有效突破第一根':'突破續強'} · 觀察品質 ${x.score}/100（非勝率）`}));
+ if(!r33PriorityRows.length&&Array.isArray(state.payload?.candidates)){
+  r33PriorityRows=state.payload.candidates.slice(0,8).map(c=>({row:c,stage:'first',sector:c.industry||'產業待核對',reason:c.launchReason||'後端自動掃描候選',quality:c.score,compactStatus:`觀察候選（未通過嚴格明日攻擊審查）· ${c.launchStage||'技術候選'} · 分數 ${c.score??'—'}（非勝率）`}));
+ }
  const disclosure=$('#deskDisclosure');
  if(disclosure&&!disclosure.open){
   target.innerHTML='<div class="desk-loading">點開「明日攻擊候選」查看盤後預備名單；個股點入後仍是原本的作戰字卡。</div>';
@@ -8177,7 +8180,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R395-20261225-auto-list-visible';
+ const BUILD_ID='R396-20261225-watch-fallback';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
