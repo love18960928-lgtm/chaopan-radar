@@ -725,6 +725,7 @@ def run(days,delay,as_of=None,backfill_offset=0):
     snapshot['rulesVersion']='eod-v3.0.3-continuation'
     snapshot['rankMethod']='V3.0.3: recent neckline plus historical price-range continuation, early breakout and pullback tracked separately; EOD only'
     snapshot['performanceCaveat']=snapshot['performance']['warning']
+    snapshot['freeOnlyPolicy']='免費盤後資料 only；不使用付費即時行情 API；缺資料 fail-closed，不以付費來源補齊'
     snapshot['universeCount']=universe['coverage']
     snapshot['coverageAudit']={}
     for market in MARKET_MINIMUM:
