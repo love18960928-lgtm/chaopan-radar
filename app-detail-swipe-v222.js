@@ -1,4 +1,4 @@
-/* CHAOPAN_RADAR_BUILD: R397-20261225-ux-order */
+/* CHAOPAN_RADAR_BUILD: R398-20261225-sector-page */
 /* Prior tested build (historical, not deployed version): CHAOPAN_RADAR_BUILD: R165-20261120-visual-card-red-up-green-down */
 'use strict';
 const $ = s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
@@ -5439,7 +5439,7 @@ function renderTradeDeskR185(onlyDesk=false){
   reason:x.reason,quality:x.score,snapshot:x.snapshot,
   compactStatus:`${r204Breakout(x.row).stage==='first'?'有效突破第一根':'突破續強'} · 觀察品質 ${x.score}/100（非勝率）`}));
  if(!r33PriorityRows.length&&Array.isArray(state.payload?.candidates)){
-  r33PriorityRows=state.payload.candidates.slice(0,8).map(c=>({row:c,stage:'first',sector:c.industry||'產業待核對',reason:c.launchReason||'後端自動掃描候選',quality:c.score,compactStatus:`觀察候選（未通過嚴格明日攻擊審查）· ${c.launchStage||'技術候選'} · 分數 ${c.score??'—'}（非勝率）`}));
+  r33PriorityRows=state.payload.candidates.slice(0,8).map(c=>({row:c,stage:'first',sector:c.industry||'產業待核對',reason:c.launchReason||'後端自動掃描候選',quality:c.score,compactStatus:`${c.industry||c.fundamentals?.industry||'族群待核對'} · 觀察候選 · ${c.launchStage||'技術候選'}`}));
  }
  const disclosure=$('#deskDisclosure');
  if(disclosure&&!disclosure.open){
@@ -8180,7 +8180,7 @@ document.addEventListener('click',function(e){
 // R135: one runtime build identifier for the detail script and visible home badge.
 // A separate index.html change is still required for an authoritative static badge.
 (function(){
- const BUILD_ID='R397-20261225-ux-order';
+ const BUILD_ID='R398-20261225-sector-page';
  const BUILD_LABEL=BUILD_ID.split('-')[0].toLowerCase()+' · 盤後檢查';
  globalThis.CHAOPAN_DETAIL_BUILD=BUILD_ID;
  if(document.documentElement)document.documentElement.dataset.chaopanDetailBuild=BUILD_ID;
