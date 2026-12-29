@@ -1103,17 +1103,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -13522080,
-        "trustNetShares": 0,
-        "dealerNetShares": -150251974,
-        "dealerOwnNetShares": 1098000,
-        "dealerHedgeNetShares": -151349974,
-        "totalNetShares": -163774054
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-03",
@@ -2807,17 +2797,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -4582992,
-        "trustNetShares": 1800000,
-        "dealerNetShares": -8970410,
-        "dealerOwnNetShares": -98062,
-        "dealerHedgeNetShares": -8872348,
-        "totalNetShares": -11753402
-      },
+      "institutional": null,
       "fundTaxId": "98764389",
       "navDetail": {
         "date": "2026-12-28",
@@ -4750,17 +4730,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -5152826,
-        "trustNetShares": 805000,
-        "dealerNetShares": -13988533,
-        "dealerOwnNetShares": -29000,
-        "dealerHedgeNetShares": -13959533,
-        "totalNetShares": -18336359
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-10-22",
@@ -6711,17 +6681,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -5944,
-        "trustNetShares": 0,
-        "dealerNetShares": -1635254,
-        "dealerOwnNetShares": 105000,
-        "dealerHedgeNetShares": -1740254,
-        "totalNetShares": -1641198
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-17",
@@ -8504,17 +8464,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": 415036,
-        "trustNetShares": 0,
-        "dealerNetShares": -16067022,
-        "dealerOwnNetShares": -668000,
-        "dealerHedgeNetShares": -15399022,
-        "totalNetShares": -15651986
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-17",
@@ -10297,17 +10247,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -11126795,
-        "trustNetShares": 0,
-        "dealerNetShares": -8357020,
-        "dealerOwnNetShares": -1947581,
-        "dealerHedgeNetShares": -6409439,
-        "totalNetShares": -19483815
-      },
+      "institutional": null,
       "fundTaxId": "88330879",
       "navDetail": {
         "date": "2026-12-28",
@@ -11976,17 +11916,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": 1428107,
-        "trustNetShares": 0,
-        "dealerNetShares": -9734406,
-        "dealerOwnNetShares": -331000,
-        "dealerHedgeNetShares": -9403406,
-        "totalNetShares": -8306299
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-18",
@@ -13679,17 +13609,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -328100,
-        "trustNetShares": 0,
-        "dealerNetShares": 1248898,
-        "dealerOwnNetShares": 138000,
-        "dealerHedgeNetShares": 1110898,
-        "totalNetShares": 920798
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-10",
@@ -15382,17 +15302,7 @@
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-28",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": 6870747,
-        "trustNetShares": 0,
-        "dealerNetShares": 2886484,
-        "dealerOwnNetShares": -2012000,
-        "dealerHedgeNetShares": 4898484,
-        "totalNetShares": 9757231
-      },
+      "institutional": null,
       "fundTaxId": "00583395",
       "navDetail": {
         "date": "2026-12-28",
