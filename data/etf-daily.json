@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "kind": "etf-official-eod",
-  "asOf": "2026-12-30",
+  "asOf": "2026-12-31",
   "source": "TWSE STOCK_DAY official monthly EOD",
   "note": "ETF獨立行情；配息、法人、淨值未接入不填零。日K價為未還原歷史，不是報酬率。",
   "rows": [
@@ -12,10 +12,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00406A&response=json",
-      "latestDate": "2026-12-30",
-      "close": 6.25,
-      "changeAmount": -0.01,
-      "changePct": -0.1597,
+      "latestDate": "2026-12-31",
+      "close": 6.27,
+      "changeAmount": 0.02,
+      "changePct": 0.32,
       "bars": [
         [
           "2026-06-11",
@@ -1112,24 +1112,22 @@
           6.09,
           6.25,
           545877225
+        ],
+        [
+          "2026-12-31",
+          6.15,
+          6.29,
+          6.12,
+          6.27,
+          666845862
         ]
       ],
-      "barCount": 137,
+      "barCount": 138,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -196694263,
-        "trustNetShares": 0,
-        "dealerNetShares": -112621467,
-        "dealerOwnNetShares": -761000,
-        "dealerHedgeNetShares": -111860467,
-        "totalNetShares": -309315730
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-03",
@@ -1155,12 +1153,7 @@
         "nextExPending": "2026-12-02"
       },
       "fundTaxId": "00682450",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 6.23,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionDateStatus": "pastPendingUnverified",
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
@@ -1172,10 +1165,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=0050&response=json",
-      "latestDate": "2026-12-30",
-      "close": 91.5,
-      "changeAmount": 0.7,
-      "changePct": 0.7709,
+      "latestDate": "2026-12-31",
+      "close": 90.9,
+      "changeAmount": -0.6,
+      "changePct": -0.6557,
       "bars": [
         [
           "2026-02-02",
@@ -2928,31 +2921,24 @@
           89.8,
           91.5,
           77849291
+        ],
+        [
+          "2026-12-31",
+          90.3,
+          91.35,
+          89.95,
+          90.9,
+          53969696
         ]
       ],
-      "barCount": 219,
+      "barCount": 220,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -21041017,
-        "trustNetShares": 7730000,
-        "dealerNetShares": 12320603,
-        "dealerOwnNetShares": 4943702,
-        "dealerHedgeNetShares": 7376901,
-        "totalNetShares": -990414
-      },
+      "institutional": null,
       "fundTaxId": "98764389",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 91.65,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionDetail": null,
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -2963,11 +2949,187 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=0056&response=json",
-      "latestDate": "2026-12-30",
-      "close": 45.76,
-      "changeAmount": 0.14,
-      "changePct": 0.3069,
+      "latestDate": "2026-12-31",
+      "close": 45.46,
+      "changeAmount": -0.3,
+      "changePct": -0.6556,
       "bars": [
+        [
+          "2025-12-01",
+          36.0,
+          36.12,
+          35.95,
+          36.0,
+          24326752
+        ],
+        [
+          "2025-12-02",
+          36.02,
+          36.24,
+          36.02,
+          36.11,
+          23109627
+        ],
+        [
+          "2025-12-03",
+          36.35,
+          36.45,
+          36.27,
+          36.31,
+          20484027
+        ],
+        [
+          "2025-12-04",
+          36.37,
+          36.41,
+          36.31,
+          36.4,
+          18849846
+        ],
+        [
+          "2025-12-05",
+          36.41,
+          36.57,
+          36.41,
+          36.55,
+          23777045
+        ],
+        [
+          "2025-12-08",
+          36.59,
+          36.65,
+          36.57,
+          36.62,
+          31126570
+        ],
+        [
+          "2025-12-09",
+          36.65,
+          36.69,
+          36.56,
+          36.58,
+          21617653
+        ],
+        [
+          "2025-12-10",
+          36.62,
+          36.65,
+          36.55,
+          36.59,
+          22134213
+        ],
+        [
+          "2025-12-11",
+          36.62,
+          36.63,
+          36.22,
+          36.33,
+          34864754
+        ],
+        [
+          "2025-12-12",
+          36.44,
+          36.56,
+          36.4,
+          36.46,
+          18404514
+        ],
+        [
+          "2025-12-15",
+          36.03,
+          36.36,
+          35.99,
+          36.28,
+          41242997
+        ],
+        [
+          "2025-12-16",
+          36.05,
+          36.15,
+          35.88,
+          36.07,
+          76449009
+        ],
+        [
+          "2025-12-17",
+          36.11,
+          36.35,
+          36.11,
+          36.2,
+          23392415
+        ],
+        [
+          "2025-12-18",
+          36.1,
+          36.2,
+          35.98,
+          36.11,
+          40222634
+        ],
+        [
+          "2025-12-19",
+          36.15,
+          36.42,
+          36.12,
+          36.38,
+          20244445
+        ],
+        [
+          "2025-12-22",
+          36.57,
+          36.77,
+          36.55,
+          36.72,
+          37004660
+        ],
+        [
+          "2025-12-23",
+          36.73,
+          36.74,
+          36.52,
+          36.54,
+          38049342
+        ],
+        [
+          "2025-12-24",
+          36.56,
+          36.63,
+          36.5,
+          36.55,
+          25209782
+        ],
+        [
+          "2025-12-26",
+          36.59,
+          36.61,
+          36.5,
+          36.61,
+          32736860
+        ],
+        [
+          "2025-12-29",
+          36.61,
+          36.78,
+          36.61,
+          36.73,
+          35740386
+        ],
+        [
+          "2025-12-30",
+          36.72,
+          36.72,
+          36.59,
+          36.69,
+          32868998
+        ],
+        [
+          "2025-12-31",
+          36.69,
+          36.76,
+          36.65,
+          36.73,
+          30418269
+        ],
         [
           "2026-01-02",
           36.77,
@@ -4887,24 +5049,22 @@
           45.13,
           45.76,
           15751194
+        ],
+        [
+          "2026-12-31",
+          45.45,
+          45.54,
+          45.2,
+          45.46,
+          23681604
         ]
       ],
-      "barCount": 240,
+      "barCount": 263,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -2171693,
-        "trustNetShares": 238000,
-        "dealerNetShares": -5364578,
-        "dealerOwnNetShares": -6000,
-        "dealerHedgeNetShares": -5358578,
-        "totalNetShares": -7298271
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-10-22",
@@ -4924,12 +5084,7 @@
         "nextExPending": null
       },
       "fundTaxId": "48966213",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 45.75,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -4940,11 +5095,187 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=006208&response=json",
-      "latestDate": "2026-12-30",
-      "close": 205.9,
-      "changeAmount": 1.6,
-      "changePct": 0.7832,
+      "latestDate": "2026-12-31",
+      "close": 204.15,
+      "changeAmount": -1.75,
+      "changePct": -0.8499,
       "bars": [
+        [
+          "2025-12-01",
+          141.55,
+          141.8,
+          140.55,
+          140.7,
+          4802730
+        ],
+        [
+          "2025-12-02",
+          141.75,
+          142.4,
+          141.05,
+          141.35,
+          1827387
+        ],
+        [
+          "2025-12-03",
+          142.95,
+          143.0,
+          142.15,
+          142.45,
+          3314343
+        ],
+        [
+          "2025-12-04",
+          142.55,
+          142.95,
+          141.95,
+          142.35,
+          2149291
+        ],
+        [
+          "2025-12-05",
+          142.9,
+          143.55,
+          142.7,
+          143.55,
+          3721204
+        ],
+        [
+          "2025-12-08",
+          144.35,
+          145.75,
+          144.2,
+          145.7,
+          5255256
+        ],
+        [
+          "2025-12-09",
+          146.0,
+          146.05,
+          145.45,
+          145.45,
+          3319100
+        ],
+        [
+          "2025-12-10",
+          145.95,
+          146.85,
+          145.7,
+          146.5,
+          5832026
+        ],
+        [
+          "2025-12-11",
+          147.15,
+          147.4,
+          144.55,
+          144.7,
+          4903750
+        ],
+        [
+          "2025-12-12",
+          145.45,
+          145.8,
+          144.75,
+          145.5,
+          2142057
+        ],
+        [
+          "2025-12-15",
+          143.25,
+          143.85,
+          142.85,
+          143.8,
+          8305222
+        ],
+        [
+          "2025-12-16",
+          142.1,
+          142.55,
+          141.4,
+          142.45,
+          8840999
+        ],
+        [
+          "2025-12-17",
+          142.45,
+          143.1,
+          141.8,
+          142.05,
+          2662937
+        ],
+        [
+          "2025-12-18",
+          141.35,
+          142.15,
+          141.0,
+          141.65,
+          5235366
+        ],
+        [
+          "2025-12-19",
+          143.0,
+          143.7,
+          142.8,
+          143.05,
+          5112359
+        ],
+        [
+          "2025-12-22",
+          144.9,
+          145.5,
+          144.65,
+          145.2,
+          4447657
+        ],
+        [
+          "2025-12-23",
+          145.9,
+          146.2,
+          145.6,
+          146.0,
+          2487004
+        ],
+        [
+          "2025-12-24",
+          146.8,
+          146.85,
+          146.05,
+          146.3,
+          2606797
+        ],
+        [
+          "2025-12-26",
+          147.3,
+          147.55,
+          146.7,
+          147.55,
+          7322945
+        ],
+        [
+          "2025-12-29",
+          147.85,
+          149.45,
+          147.8,
+          149.2,
+          9397272
+        ],
+        [
+          "2025-12-30",
+          148.55,
+          149.4,
+          147.9,
+          149.15,
+          6961773
+        ],
+        [
+          "2025-12-31",
+          148.4,
+          150.35,
+          148.35,
+          150.1,
+          11001227
+        ],
         [
           "2026-01-02",
           151.0,
@@ -6864,24 +7195,22 @@
           202.2,
           205.9,
           1699975
+        ],
+        [
+          "2026-12-31",
+          204.05,
+          205.45,
+          202.8,
+          204.15,
+          1276325
         ]
       ],
-      "barCount": 240,
+      "barCount": 263,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": 176193,
-        "trustNetShares": 0,
-        "dealerNetShares": -202949,
-        "dealerOwnNetShares": 245917,
-        "dealerHedgeNetShares": -448866,
-        "totalNetShares": -26756
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-17",
@@ -6901,12 +7230,7 @@
         "nextExPending": null
       },
       "fundTaxId": "31840182",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 206.2,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -6917,10 +7241,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00878&response=json",
-      "latestDate": "2026-12-30",
-      "close": 28.42,
-      "changeAmount": 0.15,
-      "changePct": 0.5306,
+      "latestDate": "2026-12-31",
+      "close": 28.35,
+      "changeAmount": -0.07,
+      "changePct": -0.2463,
       "bars": [
         [
           "2026-02-02",
@@ -8673,24 +8997,22 @@
           28.03,
           28.42,
           24134805
+        ],
+        [
+          "2026-12-31",
+          28.27,
+          28.39,
+          28.2,
+          28.35,
+          23368912
         ]
       ],
-      "barCount": 219,
+      "barCount": 220,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -3578969,
-        "trustNetShares": 0,
-        "dealerNetShares": -7772209,
-        "dealerOwnNetShares": -82738,
-        "dealerHedgeNetShares": -7689471,
-        "totalNetShares": -11351178
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-17",
@@ -8710,12 +9032,7 @@
         "nextExPending": null
       },
       "fundTaxId": "88090913",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 28.34,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -8726,10 +9043,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00919&response=json",
-      "latestDate": "2026-12-30",
-      "close": 26.37,
-      "changeAmount": 0.07,
-      "changePct": 0.2662,
+      "latestDate": "2026-12-31",
+      "close": 26.2,
+      "changeAmount": -0.17,
+      "changePct": -0.6447,
       "bars": [
         [
           "2026-02-02",
@@ -10482,31 +10799,24 @@
           26.13,
           26.37,
           37712366
+        ],
+        [
+          "2026-12-31",
+          26.21,
+          26.27,
+          26.15,
+          26.2,
+          37356249
         ]
       ],
-      "barCount": 219,
+      "barCount": 220,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -5782344,
-        "trustNetShares": 0,
-        "dealerNetShares": -4386119,
-        "dealerOwnNetShares": 20000,
-        "dealerHedgeNetShares": -4406119,
-        "totalNetShares": -10168463
-      },
+      "institutional": null,
       "fundTaxId": "88330879",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 26.37,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionDetail": null,
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -10517,10 +10827,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00929&response=json",
-      "latestDate": "2026-12-30",
-      "close": 23.35,
-      "changeAmount": -0.1,
-      "changePct": -0.4264,
+      "latestDate": "2026-12-31",
+      "close": 23.41,
+      "changeAmount": 0.06,
+      "changePct": 0.257,
       "bars": [
         [
           "2026-03-02",
@@ -12177,24 +12487,22 @@
           23.16,
           23.35,
           17319177
+        ],
+        [
+          "2026-12-31",
+          23.11,
+          23.55,
+          23.08,
+          23.41,
+          15871439
         ]
       ],
-      "barCount": 207,
+      "barCount": 208,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -3303530,
-        "trustNetShares": 0,
-        "dealerNetShares": -6392544,
-        "dealerOwnNetShares": -429000,
-        "dealerHedgeNetShares": -5963544,
-        "totalNetShares": -9696074
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-18",
@@ -12220,12 +12528,7 @@
         "nextExPending": null
       },
       "fundTaxId": "88399314",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 23.24,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -12236,10 +12539,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00940&response=json",
-      "latestDate": "2026-12-30",
-      "close": 11.55,
-      "changeAmount": 0.02,
-      "changePct": 0.1735,
+      "latestDate": "2026-12-31",
+      "close": 11.62,
+      "changeAmount": 0.07,
+      "changePct": 0.6061,
       "bars": [
         [
           "2026-02-02",
@@ -13992,24 +14295,22 @@
           11.45,
           11.55,
           3564785
+        ],
+        [
+          "2026-12-31",
+          11.55,
+          11.66,
+          11.45,
+          11.62,
+          6544576
         ]
       ],
-      "barCount": 219,
+      "barCount": 220,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": 29000,
-        "trustNetShares": 0,
-        "dealerNetShares": 1502795,
-        "dealerOwnNetShares": 50000,
-        "dealerHedgeNetShares": 1452795,
-        "totalNetShares": 1531795
-      },
+      "institutional": null,
       "distributionDetail": {
         "latest": {
           "exDate": "2026-11-10",
@@ -14035,12 +14336,7 @@
         "nextExPending": null
       },
       "fundTaxId": "93176257",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 11.6,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionFreshness": "historicOnly",
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     },
@@ -14051,10 +14347,10 @@
       "assetType": "ETF",
       "source": "TWSE STOCK_DAY official monthly EOD",
       "sourceUrl": "https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=20261201&stockNo=00981A&response=json",
-      "latestDate": "2026-12-30",
-      "close": 20.33,
+      "latestDate": "2026-12-31",
+      "close": 20.25,
       "changeAmount": -0.08,
-      "changePct": -0.392,
+      "changePct": -0.3935,
       "bars": [
         [
           "2026-02-02",
@@ -15807,31 +16103,24 @@
           19.75,
           20.33,
           99484975
+        ],
+        [
+          "2026-12-31",
+          19.94,
+          20.48,
+          19.88,
+          20.25,
+          121944601
         ]
       ],
-      "barCount": 219,
+      "barCount": 220,
       "dataQuality": "verified_ohlcv",
       "nav": null,
       "premiumDiscountPct": null,
       "dividends": null,
-      "institutional": {
-        "date": "2026-12-30",
-        "source": "TWSE T86",
-        "unit": "shares",
-        "foreignNetShares": -8776437,
-        "trustNetShares": 0,
-        "dealerNetShares": 1721264,
-        "dealerOwnNetShares": 2609000,
-        "dealerHedgeNetShares": -887736,
-        "totalNetShares": -7055173
-      },
+      "institutional": null,
       "fundTaxId": "00583395",
-      "navDetail": {
-        "date": "2026-12-30",
-        "nav": 20.4,
-        "source": "SITCA open data 11109/160547",
-        "currency": "TWD"
-      },
+      "navDetail": null,
       "distributionDetail": null,
       "corporateActionCoverage": "partial-not-complete-adjusted-ohlcv"
     }
@@ -15847,7 +16136,7 @@
     "00940 配息資料待核對",
     "00981A 配息資料待核對",
     "00406A 配息完整性尚未驗證（dividends 缺資料）",
-    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-30；不得當未來配息",
+    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-31；不得當未來配息",
     "00406A 最近已知配息僅為歷史事件；新配息尚未核對",
     "0050 配息完整性尚未驗證（dividends 缺資料）",
     "0050 配息歷史未取得；不得宣稱已完整還原",
@@ -15868,7 +16157,7 @@
   ],
   "r387Warnings": [
     "00406A 配息完整性尚未驗證（dividends 缺資料）",
-    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-30；不得當未來配息",
+    "00406A 未核對除息日 2026-12-02 已早於或等於 2026-12-31；不得當未來配息",
     "00406A 最近已知配息僅為歷史事件；新配息尚未核對",
     "0050 配息完整性尚未驗證（dividends 缺資料）",
     "0050 配息歷史未取得；不得宣稱已完整還原",
@@ -15888,7 +16177,7 @@
     "00981A 配息歷史未取得；不得宣稱已完整還原"
   ],
   "distributionVerification": {
-    "asOf": "2026-12-30",
+    "asOf": "2026-12-31",
     "status": "partial",
     "missingFullHistory": true,
     "missingSecuritiesMaster": true,
